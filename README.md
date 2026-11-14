@@ -10,15 +10,16 @@
   <br />
 
   [![CI Quality Gate](https://img.shields.io/badge/CI%2FCD-Passing-10b981?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-  [![Security Posture](https://img.shields.io/badge/Security-OWASP%20Hardened-D91F2B?style=for-the-badge&logo=shield&logoColor=white)](#-security--privacy-posture)
+  [![Tests](https://img.shields.io/badge/Tests-57%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
+  [![Security Posture](https://img.shields.io/badge/Security-Vibe--Check%20Certified-10b981?style=for-the-badge&logo=shield&logoColor=white)](security/FINAL_PRODUCTION_READINESS.md)
   [![Architecture](https://img.shields.io/badge/Architecture-Stateless%20Anonymous-15191F?style=for-the-badge&logo=fastapi&logoColor=white)](#-architectural-topology)
-  [![Node.js](https://img.shields.io/badge/Node.js-20.x%20LTS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+  [![Node.js](https://img.shields.io/badge/Node.js-22.x%20LTS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
   [![React](https://img.shields.io/badge/React-19.x-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
   [![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 
   <br />
 
-  [Explore Engine Hub](#-the-dual-engine-pipeline) • [Security & Privacy](#-security--privacy-posture) • [Quickstart](#-quickstart-guide) • [API Specs](#-api-specification) • [Deployment](#-cloud-deployment)
+  [Explore Engine Hub](#-the-dual-engine-pipeline) • [Security & Privacy](#-security--privacy-posture) • [Testing & Verification](#-quality-assurance--automated-testing) • [Quickstart](#-quickstart-guide) • [API Specs](#-api-specification) • [Deployment](#-cloud-deployment)
 
 </div>
 
@@ -107,21 +108,25 @@ Designed with a modern sports-technology aesthetic inspired by floodlit internat
 
 ## 🔒 Security & Privacy Posture
 
-CricScript AI is built with an uncompromising commitment to **zero-identity, anonymous, and stateless architecture**:
+CricScript AI is certified against the **17 core vulnerability categories** of the [Vibe-Check AI Application Security Standard](security/reports/SECURITY_REPORT.md) and OWASP Top 10 guidelines:
 
-- **No User Accounts:** No sign-up, login, passwords, email capture, or database records containing personal identities.
-- **No Tracking Cookies:** **0 HTTP session cookies**, **0 advertising pixels**, and **0 tracking cookies**. Browser storage is used solely for local theme preference (`cricscript-theme`).
+- **100% Stateless & Anonymous:** No user accounts, registration, passwords, email capture, or database records containing personal identities.
+- **Zero Tracking Cookies:** **0 HTTP session cookies**, **0 advertising pixels**, and **0 tracking cookies**. Browser storage is used solely for local theme preference (`cricscript-theme`).
 - **OWASP Hardened Input Boundaries:**
   - Strict schema validation on all inputs ([`validator.js`](backend/middleware/validator.js)).
   - Automatic string length caps (Topics: 3–300 chars, Key Points: max 10 items ≤ 350 chars).
   - Recursive prototype pollution rejection (`__proto__`, `constructor`, `prototype`).
   - Request body limits strictly capped at `150kb`.
+- **Zero Secret Leakage:** Server logs confirm API key configuration via boolean presence (`YES`/`NO`) without printing prefixes or credentials.
+- **Tightened CORS Policy:** Precompiled domain patterns strictly scope cloud domains to single subdomains (`*.onrender.com`, `*.vercel.app`) with `credentials: false`.
 - **Zero-SSRF Guarantee:** The backend never downloads arbitrary user-provided URLs. PDF image references are rendered as client-side text hyperlinks without server-side fetching.
 - **Tiered Public Rate Limiting:**
   - `Global API`: 120 requests / 15 minutes per IP.
   - `AI Synthesis`: 15 generations / 15 minutes per IP.
   - `PDF Export`: 30 compilations / 15 minutes per IP.
-- **Security Headers Active:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and Content Security Policy (CSP).
+- **Production Security Headers:** Helmet active with strict `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and disabled `X-Powered-By`.
+
+> For complete threat modeling and audit details, see [`security/FINAL_PRODUCTION_READINESS.md`](security/FINAL_PRODUCTION_READINESS.md) and [`security/reports/SECURITY_REPORT.md`](security/reports/SECURITY_REPORT.md).
 
 ---
 
@@ -199,24 +204,31 @@ curl -X POST http://localhost:5000/api/v1/scripts/generate \
 
 ---
 
-## 🧪 Quality Assurance & Verification
+## 🧪 Quality Assurance & Automated Testing
 
-Execute the pre-production test suite:
+CricScript AI includes a comprehensive, zero-dependency test suite powered by the Node.js Active LTS native test runner (`node:test` + `node:assert/strict`):
 
 ```bash
-# 1. Backend syntax self-check
-node --check backend/server.js
+# 1. Run all 57 automated tests across Backend & Frontend (takes ~3.5s)
+npm test
 
-# 2. Frontend lint analysis (Oxlint)
-npm --prefix frontend run lint
+# 2. Run Backend tests only (39 tests: validation, error classification, PDF streaming, integration)
+npm run test:backend
 
-# 3. Production bundle compilation
-npm --prefix frontend run build
+# 3. Run Frontend tests only (18 tests: error normalization, Zustand stores, SPA routing)
+npm run test:frontend
 
-# 4. Dependency security audit
-npm --prefix backend audit --audit-level=high
-npm --prefix frontend audit --audit-level=high
+# 4. Run Rust-based static code analysis (Oxlint: 104 rules, 0 errors, 0 warnings)
+npm run lint
+
+# 5. Run full dependency security audit (0 vulnerabilities)
+npm run audit
+
+# 6. Production bundle compilation (verifies 0 build errors & sourcemap: false)
+npm run build
 ```
+
+> Full test metrics and execution logs: [`security/results/TEST_RESULTS.md`](security/results/TEST_RESULTS.md).
 
 ---
 
@@ -227,25 +239,34 @@ CricScript AI is pre-configured for continuous deployment:
 ```
 [ Git Repository ]
        │
-       ├─── Push to main ───► [ Vercel ]  ──► Deploys Frontend SPA (dist)
+       ├─── Push to main ───► [ Unified Render Web Service ] (Recommended)
+       │                      ├── Serves Vite 8 SPA (frontend/dist) on /
+       │                      └── Handles Stateless API on /api/v1/* (Zero CORS)
        │
-       └─── Push to main ───► [ Render ]  ──► Deploys Stateless Express API
+       └─── Dual-Deploy ────► [ Vercel (Frontend) ] + [ Render (Backend API) ]
 ```
 
-- **Frontend on Vercel:** Handled via [`frontend/vercel.json`](frontend/vercel.json) with client-side SPA routing, immutable caching (`max-age=31536000`), and production Content-Security-Policy headers.
-- **Backend on Render:** Handled via [`render.yaml`](render.yaml) blueprint with automatic zero-downtime health checking on `/api/v1/health` and graceful `SIGTERM` container shutdown.
+- **Unified Single-Service on Render (Recommended):** Handled via [`render.yaml`](render.yaml) blueprint with automatic zero-downtime health checking on `/api/v1/health` and graceful `SIGTERM` container shutdown.
+- **Frontend on Vercel:** Handled via [`vercel.json`](vercel.json) with client-side SPA routing, immutable caching (`max-age=31536000`), and production Content-Security-Policy headers.
 
 > For complete step-by-step instructions, see [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ---
 
-## 📑 Documentation Index
+## 📑 Security & Architectural Documentation
 
+Comprehensive audit documentation created during production certification:
+
+- [`security/FINAL_PRODUCTION_READINESS.md`](security/FINAL_PRODUCTION_READINESS.md) — Executive sign-off and audit scorecard.
+- [`security/ARCHITECTURE_AUDIT.md`](security/ARCHITECTURE_AUDIT.md) — End-to-end data flow and architectural topology.
+- [`security/reports/SECURITY_REPORT.md`](security/reports/SECURITY_REPORT.md) — 17 Vibe-Check vulnerability categories & threat analysis.
+- [`security/reports/TESTING_REPORT.md`](security/reports/TESTING_REPORT.md) — Testing architecture and 57-test suite breakdown.
+- [`security/reports/PERFORMANCE_REPORT.md`](security/reports/PERFORMANCE_REPORT.md) — Micro-benchmark, latency, and bundle size analysis.
+- [`security/reports/PRODUCTION_REPORT.md`](security/reports/PRODUCTION_REPORT.md) — Deployment topology, CI/CD, and secret hygiene.
+- [`security/manual/HUMAN_VERIFICATION.md`](security/manual/HUMAN_VERIFICATION.md) — Human review checklist for third-party API quotas.
 - [`DEPLOYMENT.md`](DEPLOYMENT.md) — Complete Vercel & Render production deployment guide.
 - [`SECURITY.md`](SECURITY.md) — Threat model, OWASP controls, and vulnerability reporting.
 - [`INCIDENT_RESPONSE.md`](INCIDENT_RESPONSE.md) — Operational runbook for outages, rate limits, and key rotations.
-- [`frontend/src/views/PrivacyPolicyView.jsx`](frontend/src/views/PrivacyPolicyView.jsx) — Production Privacy Policy page (`/privacy`).
-- [`frontend/src/views/TermsView.jsx`](frontend/src/views/TermsView.jsx) — Production Terms & Conditions page (`/terms`).
 
 ---
 

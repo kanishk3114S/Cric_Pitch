@@ -31,6 +31,14 @@ export const streamDossierAsPDF = (dossier, res) => {
     },
   });
 
+  // Attach error handler to prevent unhandled stream crash
+  doc.on('error', (err) => {
+    console.error('❌ PDFDocument stream error:', err?.message || err);
+    if (res && !res.headersSent && typeof res.status === 'function') {
+      res.status(500).json({ success: false, error: 'PDF generation failed.' });
+    }
+  });
+
   doc.pipe(res);
 
   const report = dossier.synthesizedReport || {};
@@ -112,7 +120,7 @@ export const streamDossierAsPDF = (dossier, res) => {
   }
 
   // ── 4. PRE-MATCH CONTEXT ────────────────────────────────────────────────
-  if (report.preMatchContext && report.preMatchContext.length > 0) {
+  if (Array.isArray(report.preMatchContext) && report.preMatchContext.length > 0) {
     checkPageSpace(doc, 100);
     drawSectionHeader(doc, '2. Pre-Match Context & Historical Stakes', margin, pageWidth);
 
@@ -129,13 +137,13 @@ export const streamDossierAsPDF = (dossier, res) => {
         .fillColor(THEME.accent)
         .fontSize(9)
         .font('Helvetica-Bold')
-        .text(`▸ ${item.angle.toUpperCase()}`, margin + 10, startY + 6);
+        .text(`▸ ${(item.angle || 'Context').toUpperCase()}`, margin + 10, startY + 6);
 
       doc
         .fillColor(THEME.textBody)
         .fontSize(8.5)
         .font('Helvetica')
-        .text(item.detail, margin + 10, startY + 18, {
+        .text(item.detail || String(item), margin + 10, startY + 18, {
           width: contentWidth - 20,
           lineGap: 2,
         });
@@ -144,14 +152,19 @@ export const streamDossierAsPDF = (dossier, res) => {
     });
 
     doc.moveDown(0.8);
+  } else if (typeof report.preMatchContext === 'string' && report.preMatchContext.trim()) {
+    checkPageSpace(doc, 60);
+    drawSectionHeader(doc, '2. Pre-Match Context & Historical Stakes', margin, pageWidth);
+    doc.fillColor(THEME.textBody).fontSize(9.5).font('Helvetica').text(report.preMatchContext, { lineGap: 3 });
+    doc.moveDown(0.8);
   }
 
   // ── 5. KEY CHRONOLOGY & TURNING POINTS ──────────────────────────────────
-  if (report.keyChronology && report.keyChronology.length > 0) {
+  if (Array.isArray(report.keyChronology) && report.keyChronology.length > 0) {
     checkPageSpace(doc, 120);
     drawSectionHeader(doc, '3. Key Chronology & Match Turning Points', margin, pageWidth);
 
-    report.keyChronology.forEach((item, index) => {
+    report.keyChronology.forEach((item) => {
       checkPageSpace(doc, 50);
 
       // Bullet dot in green
@@ -162,32 +175,44 @@ export const streamDossierAsPDF = (dossier, res) => {
         .fillColor(THEME.accent)
         .fontSize(9.5)
         .font('Helvetica-Bold')
-        .text(item.timestampOrDate, margin + 16, doc.y, { continued: true });
+        .text(item.timestampOrDate || 'Moment', margin + 16, doc.y, { continued: true });
 
       doc
         .fillColor(THEME.textMain)
         .font('Helvetica-Bold')
-        .text(` — ${item.eventDescription}`);
+        .text(` — ${item.eventDescription || ''}`);
 
       doc.moveDown(0.2);
 
       // Significance
-      doc
-        .fillColor(THEME.textMuted)
-        .fontSize(8.5)
-        .font('Helvetica-Oblique')
-        .text(`Why this mattered: ${item.significance}`, margin + 16, doc.y, {
-          lineGap: 2,
-        });
+      if (item.significance) {
+        doc
+          .fillColor(THEME.textMuted)
+          .fontSize(8.5)
+          .font('Helvetica-Oblique')
+          .text(`Why this mattered: ${item.significance}`, margin + 16, doc.y, {
+            lineGap: 2,
+          });
+      }
 
       doc.moveDown(0.6);
     });
 
     doc.moveDown(0.6);
+  } else if (Array.isArray(report.crucialMoments) && report.crucialMoments.length > 0) {
+    checkPageSpace(doc, 100);
+    drawSectionHeader(doc, '3. Key Chronology & Match Turning Points', margin, pageWidth);
+    report.crucialMoments.forEach((moment) => {
+      checkPageSpace(doc, 30);
+      doc.circle(margin + 6, doc.y + 5, 3).fill(THEME.primary);
+      doc.fillColor(THEME.textBody).fontSize(9).font('Helvetica').text(String(moment), margin + 16, doc.y);
+      doc.moveDown(0.4);
+    });
+    doc.moveDown(0.6);
   }
 
   // ── 6. TACTICAL & ANALYTICAL BREAKDOWN ──────────────────────────────────
-  if (report.tacticalBreakdown && report.tacticalBreakdown.length > 0) {
+  if (Array.isArray(report.tacticalBreakdown) && report.tacticalBreakdown.length > 0) {
     checkPageSpace(doc, 100);
     drawSectionHeader(doc, '4. Tactical & Analytical Breakdown', margin, pageWidth);
 
@@ -198,7 +223,7 @@ export const streamDossierAsPDF = (dossier, res) => {
         .fillColor(THEME.primaryDark)
         .fontSize(10)
         .font('Helvetica-Bold')
-        .text(item.subheading);
+        .text(item.subheading || 'Tactical Analysis');
 
       doc.moveDown(0.2);
 
@@ -206,7 +231,7 @@ export const streamDossierAsPDF = (dossier, res) => {
         .fillColor(THEME.textBody)
         .fontSize(9)
         .font('Helvetica')
-        .text(item.analysis, { lineGap: 3 });
+        .text(item.analysis || String(item), { lineGap: 3 });
 
       if (item.supportingData) {
         doc.moveDown(0.2);
@@ -221,10 +246,15 @@ export const streamDossierAsPDF = (dossier, res) => {
     });
 
     doc.moveDown(0.6);
+  } else if (typeof report.tacticalBreakdown === 'string' && report.tacticalBreakdown.trim()) {
+    checkPageSpace(doc, 80);
+    drawSectionHeader(doc, '4. Tactical & Analytical Breakdown', margin, pageWidth);
+    doc.fillColor(THEME.textBody).fontSize(9.5).font('Helvetica').text(report.tacticalBreakdown, { lineGap: 3 });
+    doc.moveDown(0.8);
   }
 
   // ── 7. VERIFIED QUOTES ──────────────────────────────────────────────────
-  if (report.verifiedQuotes && report.verifiedQuotes.length > 0) {
+  if (Array.isArray(report.verifiedQuotes) && report.verifiedQuotes.length > 0) {
     checkPageSpace(doc, 100);
     drawSectionHeader(doc, '5. Verified Quotes & Post-Match Admissions', margin, pageWidth);
 
@@ -242,30 +272,44 @@ export const streamDossierAsPDF = (dossier, res) => {
         .fillColor(THEME.textMain)
         .fontSize(9)
         .font('Helvetica-Oblique')
-        .text(`"${q.quote}"`, margin + 12, quoteStartY + 2, {
+        .text(`"${q.quote || q}"`, margin + 12, quoteStartY + 2, {
           width: contentWidth - 20,
           lineGap: 2,
         });
 
-      doc
-        .fillColor(THEME.accent)
-        .fontSize(8)
-        .font('Helvetica-Bold')
-        .text(`— ${q.speaker}`, margin + 12, doc.y + 2, { continued: true });
+      if (q.speaker) {
+        doc
+          .fillColor(THEME.accent)
+          .fontSize(8)
+          .font('Helvetica-Bold')
+          .text(`— ${q.speaker}`, margin + 12, doc.y + 2, { continued: Boolean(q.context) });
 
-      doc
-        .fillColor(THEME.textMuted)
-        .font('Helvetica')
-        .text(`  (${q.context || 'Press Conference / Broadcast'})`);
+        if (q.context) {
+          doc
+            .fillColor(THEME.textMuted)
+            .font('Helvetica')
+            .text(`  (${q.context})`);
+        }
+      }
 
       doc.y += 12;
     });
 
     doc.moveDown(0.8);
+  } else if (Array.isArray(report.directQuotes) && report.directQuotes.length > 0) {
+    checkPageSpace(doc, 80);
+    drawSectionHeader(doc, '5. Verified Quotes & Post-Match Admissions', margin, pageWidth);
+    report.directQuotes.forEach((q) => {
+      checkPageSpace(doc, 30);
+      doc.rect(margin, doc.y, 3, 20).fill(THEME.primary);
+      doc.fillColor(THEME.textMain).fontSize(9).font('Helvetica-Oblique').text(String(q), margin + 12, doc.y);
+      doc.moveDown(0.4);
+    });
+    doc.moveDown(0.8);
   }
 
   // ── 8. STATISTICAL ANOMALIES TABLE ──────────────────────────────────────
-  if (report.statHighlights && report.statHighlights.length > 0) {
+  if (Array.isArray(report.statHighlights) && report.statHighlights.length > 0) {
     checkPageSpace(doc, 100);
     drawSectionHeader(doc, '6. Statistical Highlights & Anomalies', margin, pageWidth);
 
@@ -325,7 +369,7 @@ export const streamDossierAsPDF = (dossier, res) => {
   }
 
   // ── 9. SOURCES ──────────────────────────────────────────────────────────
-  if (report.sources && report.sources.length > 0) {
+  if (Array.isArray(report.sources) && report.sources.length > 0) {
     checkPageSpace(doc, 80);
     drawSectionHeader(doc, '7. Ground-Truth Verified Sources', margin, pageWidth);
 
@@ -336,17 +380,19 @@ export const streamDossierAsPDF = (dossier, res) => {
         .fillColor(THEME.primary)
         .fontSize(8.5)
         .font('Helvetica-Bold')
-        .text(`${idx + 1}. ${src.title}`, margin, doc.y, {
+        .text(`${idx + 1}. ${src.title || src.url || 'Source Link'}`, margin, doc.y, {
           link: src.url,
           underline: true,
           continued: false,
         });
 
-      doc
-        .fillColor(THEME.textMuted)
-        .fontSize(7.5)
-        .font('Helvetica')
-        .text(src.url, margin + 14, doc.y + 1, { lineBreak: true });
+      if (src.url) {
+        doc
+          .fillColor(THEME.textMuted)
+          .fontSize(7.5)
+          .font('Helvetica')
+          .text(src.url, margin + 14, doc.y + 1, { lineBreak: true });
+      }
 
       doc.moveDown(0.3);
     });
@@ -355,7 +401,7 @@ export const streamDossierAsPDF = (dossier, res) => {
   }
 
   // ── 10. VISUAL ARCHIVES & PHOTO REFERENCES (IF ENABLED) ──────────────────
-  if (dossier.collectedImages && dossier.collectedImages.length > 0) {
+  if (Array.isArray(dossier.collectedImages) && dossier.collectedImages.length > 0) {
     checkPageSpace(doc, 80);
     drawSectionHeader(doc, '8. Verified Archival Photography & Visual References', margin, pageWidth);
 

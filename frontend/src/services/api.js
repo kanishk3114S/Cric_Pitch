@@ -7,8 +7,9 @@ import axios from 'axios';
 // Resolves backend API URL:
 // Single unified deployment on Render/local: Always uses relative '/api/v1' so requests
 // hit the exact same host/origin serving the bundle.
-const rawApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
-const isExternalHttps = import.meta.env.PROD && rawApiBase.startsWith('https://');
+const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (typeof process !== 'undefined' && process.env ? process.env : {});
+const rawApiBase = (env.VITE_API_BASE_URL || '').trim();
+const isExternalHttps = Boolean(env.PROD && rawApiBase.startsWith('https://'));
 const BASE_URL = isExternalHttps
   ? `${rawApiBase.replace(/\/$/, '')}/api/v1`
   : '/api/v1';

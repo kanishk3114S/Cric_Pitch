@@ -54,10 +54,20 @@ app.disable('x-powered-by');
 // ── 1. Security Headers (Helmet) ───────────────────────────────────────────
 app.use(
   helmet({
-    // Content-Security-Policy is set on the Vercel frontend or handled by meta tags.
-    // Setting false here avoids interfering with JSON API transport while keeping
-    // X-Content-Type-Options: nosniff, X-Frame-Options: SAMEORIGIN, and HSTS enabled.
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'https:', 'blob:'],
+        mediaSrc: ["'self'", 'https://d8j0ntlcm91z4.cloudfront.net', 'data:'],
+        connectSrc: ["'self'", 'http://localhost:5000', 'http://127.0.0.1:5000', 'https:'],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+    },
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
@@ -73,8 +83,6 @@ const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:5000',
   'http://127.0.0.1:5000',
-  'https://*.onrender.com',
-  'https://*.vercel.app',
 ];
 
 if (process.env.RENDER_EXTERNAL_URL) {
@@ -89,6 +97,12 @@ if (process.env.ALLOWED_ORIGINS) {
     if (trimmed) allowedOrigins.push(trimmed);
   });
 }
+
+// Pre-compiled domain pattern regexes for high-performance matching
+const allowedDomainPatterns = [
+  /^https:\/\/[a-zA-Z0-9-]+\.onrender\.com$/,
+  /^https:\/\/[a-zA-Z0-9-]+\.vercel\.app$/,
+];
 
 const corsOptionsDelegate = (req, callback) => {
   const origin = req.header('Origin');
@@ -111,16 +125,9 @@ const corsOptionsDelegate = (req, callback) => {
       }
     }
 
-    // 2. Check against explicit allowed list & wildcard domains (*.onrender.com, *.vercel.app)
+    // 2. Check against explicit allowed list & precompiled domain patterns
     if (!originAllowed) {
-      originAllowed = allowedOrigins.some((allowed) => {
-        if (allowed === origin) return true;
-        if (allowed.includes('*')) {
-          const regex = new RegExp('^' + allowed.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
-          return regex.test(origin);
-        }
-        return false;
-      });
+      originAllowed = allowedOrigins.includes(origin) || allowedDomainPatterns.some((pattern) => pattern.test(origin));
     }
   }
 
@@ -128,8 +135,6 @@ const corsOptionsDelegate = (req, callback) => {
     console.warn(`[CORS] Rejected unauthorized origin: "${origin}" for ${req.method} ${req.originalUrl}`);
   }
 
-  // Return standard CORS options object without throwing an unhandled Error
-  // This allows the browser to enforce origin policy without crashing Express with a 500 error on asset loads
   callback(null, {
     origin: originAllowed,
     methods: ['GET', 'POST', 'OPTIONS'],
@@ -141,10 +146,12 @@ const corsOptionsDelegate = (req, callback) => {
 
 app.use(cors(corsOptionsDelegate));
 
-app.use((req, res, next) => {
-  console.log(`🔥 [BACKEND HIT] ${new Date().toISOString()} | ${req.method} ${req.originalUrl}`);
-  next();
-});
+if (process.env.NODE_ENV !== 'test') {
+  app.use((req, res, next) => {
+    console.log(`🔥 [BACKEND HIT] ${new Date().toISOString()} | ${req.method} ${req.originalUrl}`);
+    next();
+  });
+}
 
 // ── 3. Observability & Request ID Tracing ──────────────────────────────────
 app.use(requestLogger);
@@ -215,7 +222,9 @@ app.all(['/api', '/api/*'], (req, res) => {
 const frontendDistPath = path.resolve(__dirname, '..', 'frontend', 'dist');
 
 if (fs.existsSync(frontendDistPath)) {
-  console.log(`📦 Unified deployment active: serving compiled frontend from ${frontendDistPath}`);
+  if (process.env.NODE_ENV !== 'test') {
+    console.log(`📦 Unified deployment active: serving compiled frontend from ${frontendDistPath}`);
+  }
 
   // Serve static assets with caching headers
   app.use(express.static(frontendDistPath, {
@@ -249,20 +258,30 @@ if (fs.existsSync(frontendDistPath)) {
 app.use(errorHandler);
 
 // ── 10. Server Startup & Graceful Shutdown ─────────────────────────────────
-const server = app.listen(PORT, HOST, () => {
-  console.log(`✅ CricScript backend running on http://${HOST}:${PORT}`);
-  console.log(`GEMINI_API_KEY loaded: ${sanitizedGeminiKey ? 'YES' : 'NO'} (starts with: ${sanitizedGeminiKey ? sanitizedGeminiKey.slice(0, 6) : 'N/A'}..., length: ${sanitizedGeminiKey ? sanitizedGeminiKey.length : 0})`);
-  console.log(`TAVILY_API_KEY loaded: ${sanitizedTavilyKey ? 'YES' : 'NO'} (starts with: ${sanitizedTavilyKey ? sanitizedTavilyKey.slice(0, 6) : 'N/A'}..., length: ${sanitizedTavilyKey ? sanitizedTavilyKey.length : 0})`);
-  console.log(`🔒 Security posture: Helmet active, strict CORS, tiered rate limiting, stateless mode`);
-});
+export { app };
+
+let server;
+
+if (process.env.NODE_ENV !== 'test') {
+  server = app.listen(PORT, HOST, () => {
+    console.log(`✅ CricScript backend running on http://${HOST}:${PORT}`);
+    console.log(`GEMINI_API_KEY loaded: ${sanitizedGeminiKey ? 'YES' : 'NO'}`);
+    console.log(`TAVILY_API_KEY loaded: ${sanitizedTavilyKey ? 'YES' : 'NO'}`);
+    console.log(`🔒 Security posture: Helmet CSP active, strict CORS, tiered rate limiting, stateless mode`);
+  });
+}
 
 // Graceful shutdown handling for Render container restarts and SIGTERM signals
 const handleShutdown = (signal) => {
   console.log(`\n🛑 Received ${signal}. Starting graceful shutdown...`);
-  server.close(() => {
-    console.log('✅ HTTP server closed. Process terminating cleanly.');
+  if (server) {
+    server.close(() => {
+      console.log('✅ HTTP server closed. Process terminating cleanly.');
+      process.exit(0);
+    });
+  } else {
     process.exit(0);
-  });
+  }
 
   // Force close after 10 seconds if connections refuse to terminate
   setTimeout(() => {
@@ -271,8 +290,10 @@ const handleShutdown = (signal) => {
   }, 10000).unref();
 };
 
-process.on('SIGTERM', () => handleShutdown('SIGTERM'));
-process.on('SIGINT', () => handleShutdown('SIGINT'));
+if (process.env.NODE_ENV !== 'test') {
+  process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+  process.on('SIGINT', () => handleShutdown('SIGINT'));
+}
 
 process.on('unhandledRejection', (reason, promise) => {
   console.error('❌ Unhandled Promise Rejection at:', promise, 'reason:', reason);

@@ -1,0 +1,15 @@
+# robots.txt for CricScript AI (https://cricpitch.vercel.app)
+User-agent: *
+Allow: /
+Allow: /hub
+Allow: /research
+Allow: /script
+Allow: /privacy
+Allow: /terms
+
+# Block internal API endpoints and crawler scrapers
+Disallow: /api/
+Disallow: /api/*
+
+# Sitemap declaration
+Sitemap: https://cricpitch.vercel.app/sitemap.xml

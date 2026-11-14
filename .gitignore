@@ -40,6 +40,7 @@ backend/data/temp_gdrive_sync/
 *.pdf
 *.docx
 *.txt
+!frontend/public/robots.txt
 *.chunk.json
 
 # OS & Editor Artifacts

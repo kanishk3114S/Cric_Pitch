@@ -37,6 +37,9 @@ jobs:
       - name: Syntax & Server Self-Check
         run: node --check server.js
 
+      - name: Automated Backend Tests
+        run: npm test
+
   frontend-gate:
     name: Frontend Quality & Build
     runs-on: ubuntu-latest
@@ -62,6 +65,9 @@ jobs:
 
       - name: Lint Analysis (Oxlint)
         run: npm run lint
+
+      - name: Automated Frontend Tests
+        run: npm test
 
       - name: Production Bundle Compilation
         run: npm run build
