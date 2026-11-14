@@ -737,58 +737,69 @@ ${script.sections?.outro || ''}
               </div>
 
               {/* Teleprompter Content Canvas */}
-              <div className="p-6 md:p-8 space-y-8 max-h-[640px] overflow-y-auto">
-                {activeTab === 'full' && (
-                  <>
-                    <div className="space-y-3 pb-6 border-b border-theme-subtle">
-                      <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
-                        PART 1: INTRO (THE HOOK & STAKES)
-                      </span>
-                      {renderFormattedText(script.sections?.intro)}
-                    </div>
+              <div className="p-6 md:p-8 max-h-[640px] overflow-y-auto">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeTab}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.15, ease: 'easeOut' }}
+                    className="space-y-8"
+                  >
+                    {activeTab === 'full' && (
+                      <>
+                        <div className="space-y-3 pb-6 border-b border-theme-subtle">
+                          <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
+                            PART 1: INTRO (THE HOOK & STAKES)
+                          </span>
+                          {renderFormattedText(script.sections?.intro)}
+                        </div>
 
-                    <div className="space-y-3 pb-6 border-b border-theme-subtle">
-                      <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
-                        PART 2: MAIN (THE BATTLE & TURNAROUND)
-                      </span>
-                      {renderFormattedText(script.sections?.main)}
-                    </div>
+                        <div className="space-y-3 pb-6 border-b border-theme-subtle">
+                          <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
+                            PART 2: MAIN (THE BATTLE & TURNAROUND)
+                          </span>
+                          {renderFormattedText(script.sections?.main)}
+                        </div>
 
-                    <div className="space-y-3">
-                      <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
-                        PART 3: OUTRO (THE CLIMAX & LEGACY)
-                      </span>
-                      {renderFormattedText(script.sections?.outro)}
-                    </div>
-                  </>
-                )}
+                        <div className="space-y-3">
+                          <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
+                            PART 3: OUTRO (THE CLIMAX & LEGACY)
+                          </span>
+                          {renderFormattedText(script.sections?.outro)}
+                        </div>
+                      </>
+                    )}
 
-                {activeTab === 'intro' && (
-                  <div className="space-y-3">
-                    <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
-                      PART 1: INTRO (THE HOOK & STAKES)
-                    </span>
-                    {renderFormattedText(script.sections?.intro)}
-                  </div>
-                )}
+                    {activeTab === 'intro' && (
+                      <div className="space-y-3">
+                        <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
+                          PART 1: INTRO (THE HOOK & STAKES)
+                        </span>
+                        {renderFormattedText(script.sections?.intro)}
+                      </div>
+                    )}
 
-                {activeTab === 'main' && (
-                  <div className="space-y-3">
-                    <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
-                      PART 2: MAIN (THE BATTLE & TURNAROUND)
-                    </span>
-                    {renderFormattedText(script.sections?.main)}
-                  </div>
-                )}
+                    {activeTab === 'main' && (
+                      <div className="space-y-3">
+                        <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
+                          PART 2: MAIN (THE BATTLE & TURNAROUND)
+                        </span>
+                        {renderFormattedText(script.sections?.main)}
+                      </div>
+                    )}
 
-                {activeTab === 'outro' && (
-                  <div className="space-y-3">
-                    <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
-                      PART 3: OUTRO (THE CLIMAX & LEGACY)
-                    </span>
-                    {renderFormattedText(script.sections?.outro)}
-                  </div>
-                )}
+                    {activeTab === 'outro' && (
+                      <div className="space-y-3">
+                        <span className="text-[11px] font-mono font-bold tracking-widest text-amber-500 uppercase">
+                          PART 3: OUTRO (THE CLIMAX & LEGACY)
+                        </span>
+                        {renderFormattedText(script.sections?.outro)}
+                      </div>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
               {/* Matched Style Reference Scripts Dropdown / Footer */}
