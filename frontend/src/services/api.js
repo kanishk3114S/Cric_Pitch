@@ -19,6 +19,11 @@ const api = axios.create({
   timeout: 120000, // 2-minute generous timeout for deep LLM synthesis
 });
 
+// Agentic runs (tool loop + Google Docs MCP + synthesis) can take longer than a
+// single deterministic synthesis, so generation endpoints get a wider window.
+export const GENERATION_TIMEOUT_MS = 240000;
+export const CONFIRM_TIMEOUT_MS = 60000;
+
 function classifyFallbackErrorType(statusCode, message = '') {
   const lower = message.toLowerCase();
   if (
@@ -61,6 +66,12 @@ function getFallbackActionHint(errorType, _statusCode) {
       return 'Connection or generation timed out. Verify your internet connection and try again.';
     case 'VALIDATION_ERROR':
       return 'Check the required topic input and ensure parameters are valid before submitting.';
+    case 'GOOGLE_AUTH_EXPIRED':
+      return 'The Google OAuth refresh token expired or was revoked. Generate a new GOOGLE_REFRESH_TOKEN in backend/.env.';
+    case 'GOOGLE_DOC_NOT_FOUND':
+      return 'The Google Doc could not be found. Check the title in your prompt.';
+    case 'CONFIRMATION_EXPIRED':
+      return 'This Google Docs approval expired or was already used. Re-run your prompt for a fresh preview.';
     default:
       return 'An unexpected issue occurred on the server. You can retry the operation.';
   }
@@ -99,7 +110,8 @@ export function normalizeApiError(error) {
 
   // Client Timeout
   if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-    const norm = new Error('The generation request timed out after 120 seconds.');
+    const timeoutMs = Number(error.config?.timeout) || 120000;
+    const norm = new Error(`The request timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
     norm.name = 'TimeoutError';
     norm.statusCode = 504;
     norm.errorType = 'TIMEOUT';
@@ -126,7 +138,7 @@ export function normalizeApiError(error) {
  */
 export const generateResearch = async (payload) => {
   try {
-    return await api.post('/research/generate', payload);
+    return await api.post('/research/generate', payload, { timeout: GENERATION_TIMEOUT_MS });
   } catch (err) {
     throw normalizeApiError(err);
   }
@@ -150,10 +162,69 @@ export const exportToPDF = async (dossier) => {
  */
 export const generateScript = async (payload) => {
   try {
-    return await api.post('/scripts/generate', payload);
+    return await api.post('/scripts/generate', payload, { timeout: GENERATION_TIMEOUT_MS });
   } catch (err) {
     throw normalizeApiError(err);
   }
 };
+
+// ── Agentic / Google Docs API calls ────────────────────────────────────────
+
+/**
+ * Approves (approved=true) or skips (approved=false) a pending Google Docs change.
+ * Resolves to the backend `data` object:
+ *   { executed, toolName, operationType, documentId?, title?, docUrl?, message, nextConfirmation }
+ */
+export const confirmDocsAction = async (confirmationToken, approved) => {
+  if (typeof confirmationToken !== 'string' || !confirmationToken) {
+    throw normalizeApiError({ message: 'Missing confirmation token for the Google Docs action.' });
+  }
+  try {
+    const response = await api.post(
+      '/agent/confirm-action',
+      { confirmationToken, approved: approved === true },
+      { timeout: CONFIRM_TIMEOUT_MS }
+    );
+    if (!response.data?.success || !response.data?.data) {
+      throw new Error(response.data?.message || 'Unexpected response from the Google Docs confirmation endpoint.');
+    }
+    return response.data.data;
+  } catch (err) {
+    if (err?.name === 'ApiError' || err?.name === 'NetworkError' || err?.name === 'TimeoutError') throw err;
+    throw normalizeApiError(err);
+  }
+};
+
+const isPendingConfirmation = (pc) =>
+  Boolean(pc && typeof pc === 'object' && typeof pc.confirmationToken === 'string' && pc.operationType);
+
+/**
+ * Splits a /research/generate `data` payload into dossier + agent metadata.
+ * Backward compatible with the deterministic `{ dossier }` and legacy bare-dossier shapes.
+ */
+export function splitResearchPayload(data) {
+  if (!data || typeof data !== 'object') return { dossier: null, agent: null, pendingConfirmation: null };
+  const hasEnvelope = 'dossier' in data || 'agent' in data || 'pendingConfirmation' in data;
+  return {
+    dossier: hasEnvelope ? data.dossier || null : data,
+    agent: data.agent || null,
+    pendingConfirmation: isPendingConfirmation(data.pendingConfirmation) ? data.pendingConfirmation : null,
+  };
+}
+
+/**
+ * Splits a /scripts/generate `data` payload into script + agent metadata.
+ * Deterministic responses are the bare script object (unchanged contract).
+ */
+export function splitScriptPayload(data) {
+  if (!data || typeof data !== 'object') return { script: null, agent: null, pendingConfirmation: null };
+  const { agent = null, pendingConfirmation = null, scriptGenerated, ...rest } = data;
+  const hasScript = scriptGenerated === false ? false : Boolean(rest.sections);
+  return {
+    script: hasScript ? rest : null,
+    agent,
+    pendingConfirmation: isPendingConfirmation(pendingConfirmation) ? pendingConfirmation : null,
+  };
+}
 
 export default api;

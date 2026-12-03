@@ -36,3 +36,17 @@ services:
 
       - key: PINECONE_INDEX_NAME
         value: cricscript-rag
+
+      # Google Docs & Drive MCP integration (Optional; app degrades gracefully without them)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+      - key: GOOGLE_REFRESH_TOKEN
+        sync: false
+
+      # Optional dedicated Drive folder for CricPitch docs
+      - key: GOOGLE_DRIVE_FOLDER_ID
+        sync: false

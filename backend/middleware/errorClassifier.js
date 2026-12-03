@@ -31,12 +31,116 @@ function cleanErrorMessage(rawMsg) {
   return msg.trim();
 }
 
+/**
+ * Google Docs / Drive (MCP) and confirmation-gate errors. Returns null when the
+ * error is not Docs-related so the generic AI/search rules below apply.
+ */
+function classifyGoogleDocsError(err, { status, code, lowerMsg, cleanedMsg }) {
+  const reason = String(err?.reason || '').toLowerCase();
+  const isGoogle = err?.provider === 'google' || lowerMsg.includes('google docs') || lowerMsg.includes('google drive');
+
+  // Pending confirmation expired / already used
+  if (code === 'CONFIRMATION_NOT_FOUND') {
+    return {
+      statusCode: 404,
+      errorType: 'CONFIRMATION_EXPIRED',
+      retryable: false,
+      message: cleanedMsg || 'This Google Docs confirmation has expired or was already used.',
+      actionHint: 'Pending Google Docs changes expire after 15 minutes and can be used once. Re-run your prompt to get a fresh preview.',
+    };
+  }
+
+  // Integration not configured on the server
+  if (code === 'GOOGLE_DOCS_NOT_CONFIGURED' || reason === 'google_docs_not_configured') {
+    return {
+      statusCode: 503,
+      errorType: 'GOOGLE_DOCS_UNAVAILABLE',
+      retryable: false,
+      message: cleanedMsg || 'Google Docs integration is not configured on the server.',
+      actionHint: 'Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN to backend/.env and restart the backend.',
+    };
+  }
+
+  // OAuth refresh token expired / revoked (common for "Testing" consent-screen apps after 7 days)
+  if (
+    lowerMsg.includes('invalid_grant') ||
+    reason === 'invalid_grant' ||
+    lowerMsg.includes('token has been expired or revoked') ||
+    (isGoogle && (lowerMsg.includes('invalid_client') || reason === 'invalid_client'))
+  ) {
+    return {
+      statusCode: 401,
+      errorType: 'GOOGLE_AUTH_EXPIRED',
+      retryable: false,
+      message: cleanedMsg || 'Google OAuth refresh token is expired or revoked.',
+      actionHint: 'Generate a new GOOGLE_REFRESH_TOKEN (OAuth Playground, scopes: documents + drive), update backend/.env and restart. Apps in "Testing" mode expire refresh tokens after 7 days.',
+    };
+  }
+
+  if (!isGoogle) return null;
+
+  if (status === 401 || status === 403 || reason.includes('insufficient') || reason.includes('forbidden') || lowerMsg.includes('insufficient permission') || lowerMsg.includes('permission')) {
+    return {
+      statusCode: 403,
+      errorType: 'GOOGLE_PERMISSION_DENIED',
+      retryable: false,
+      message: cleanedMsg || 'Google denied access to this document.',
+      actionHint: 'Make sure the Google account behind GOOGLE_REFRESH_TOKEN can edit this doc and that the token was granted the documents and drive scopes (drive.file only covers docs created by CricPitch).',
+    };
+  }
+
+  if (status === 404 || reason === 'notfound' || reason === 'not_found' || lowerMsg.includes('not found')) {
+    return {
+      statusCode: 404,
+      errorType: 'GOOGLE_DOC_NOT_FOUND',
+      retryable: false,
+      message: cleanedMsg || 'The Google Doc could not be found.',
+      actionHint: 'Check the document title in your prompt; the doc may have been renamed, trashed, or shared from another account.',
+    };
+  }
+
+  if (status === 429 || reason.includes('ratelimit') || reason.includes('quota') || lowerMsg.includes('quota') || lowerMsg.includes('rate limit')) {
+    return {
+      statusCode: 429,
+      errorType: 'GOOGLE_QUOTA_EXCEEDED',
+      retryable: true,
+      message: cleanedMsg || 'Google Docs / Drive API quota exceeded.',
+      actionHint: 'Google Docs API requests are being throttled. Wait about a minute and approve again.',
+    };
+  }
+
+  if (status === 504 || reason === 'timeout' || lowerMsg.includes('timed out')) {
+    return {
+      statusCode: 504,
+      errorType: 'TIMEOUT',
+      retryable: true,
+      message: cleanedMsg || 'Google Docs request timed out.',
+      actionHint: 'Google Docs did not respond in time. Nothing was changed; you can approve again.',
+    };
+  }
+
+  if (status === 400) {
+    return {
+      statusCode: 400,
+      errorType: 'VALIDATION_ERROR',
+      retryable: false,
+      message: cleanedMsg || 'The Google Docs change could not be applied.',
+      actionHint: 'The proposed change was rejected (e.g. section not found or document changed). Re-run your prompt for a fresh preview.',
+    };
+  }
+
+  return null;
+}
+
 export function classifyError(err) {
   const rawMessage = String(err?.message || err?.error || '');
   const status = Number(err?.statusCode || err?.status || err?.response?.status || (err?.code === 'ECONNABORTED' ? 504 : 500));
   const code = String(err?.code || err?.error?.code || '');
   const lowerMsg = rawMessage.toLowerCase();
   const cleanedMsg = cleanErrorMessage(rawMessage);
+
+  const googleClassified = classifyGoogleDocsError(err, { status, code, lowerMsg, cleanedMsg });
+  if (googleClassified) return googleClassified;
 
   // 1. Quota / Credits Exhausted / Billing / Free Tier
   if (

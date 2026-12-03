@@ -31,6 +31,23 @@ function checkPrototypePollution(obj) {
 }
 
 /**
+ * Validates the optional natural-language `agentPrompt` (extra agent / Google Docs
+ * instructions). Natural punctuation, quotes and line breaks are allowed; control
+ * characters are stripped. Returns '' when absent.
+ */
+function sanitizeAgentPrompt(agentPrompt) {
+  if (agentPrompt === undefined || agentPrompt === null || agentPrompt === '') return '';
+  if (typeof agentPrompt !== 'string') {
+    throw new AppError('agentPrompt must be a string.', 400);
+  }
+  const cleaned = sanitizeString(agentPrompt);
+  if (cleaned.length > 2000) {
+    throw new AppError('agentPrompt cannot exceed 2000 characters.', 400);
+  }
+  return cleaned;
+}
+
+/**
  * Validates inputs for POST /api/v1/research/generate
  */
 export const validateResearchInput = (req, res, next) => {
@@ -41,7 +58,7 @@ export const validateResearchInput = (req, res, next) => {
 
     checkPrototypePollution(req.body);
 
-    const { topic, preContext, researchLength, includeMedia } = req.body;
+    const { topic, preContext, researchLength, includeMedia, agentPrompt } = req.body;
 
     // 1. Topic validation
     if (!topic || typeof topic !== 'string') {
@@ -96,6 +113,7 @@ export const validateResearchInput = (req, res, next) => {
       preContext: cleanPreContext,
       researchLength: cleanLength,
       includeMedia: cleanIncludeMedia,
+      agentPrompt: sanitizeAgentPrompt(agentPrompt),
     };
 
     next();
@@ -115,7 +133,7 @@ export const validateScriptInput = (req, res, next) => {
 
     checkPrototypePollution(req.body);
 
-    const { topic, keyPoints, researchDossier } = req.body;
+    const { topic, keyPoints, researchDossier, agentPrompt } = req.body;
 
     // 1. Topic validation
     if (!topic || typeof topic !== 'string') {
@@ -166,6 +184,7 @@ export const validateScriptInput = (req, res, next) => {
       topic: cleanTopic,
       keyPoints: cleanKeyPoints,
       researchDossier: cleanDossier,
+      agentPrompt: sanitizeAgentPrompt(agentPrompt),
     };
 
     next();
@@ -201,6 +220,34 @@ export const validatePdfExportInput = (req, res, next) => {
     }
 
     req.sanitized = { dossier };
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Validates inputs for POST /api/v1/agent/confirm-action
+ * Body: { confirmationToken: string, approved: boolean }
+ */
+export const validateConfirmActionInput = (req, res, next) => {
+  try {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      throw new AppError('Request body must be a valid JSON object.', 400);
+    }
+
+    checkPrototypePollution(req.body);
+
+    const { confirmationToken, approved } = req.body;
+
+    if (typeof confirmationToken !== 'string' || !/^[A-Za-z0-9_-]{20,128}$/.test(confirmationToken)) {
+      throw new AppError('A valid confirmationToken is required.', 400);
+    }
+    if (typeof approved !== 'boolean') {
+      throw new AppError('approved must be a boolean (true to apply the change, false to skip it).', 400);
+    }
+
+    req.sanitized = { confirmationToken, approved };
     next();
   } catch (err) {
     next(err);

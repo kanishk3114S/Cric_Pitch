@@ -2,11 +2,17 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import useScriptStore from '../store/useScriptStore';
 import useResearchStore from '../store/useResearchStore';
-import { generateScript } from '../services/api';
+import useDocsActionStore from '../store/useDocsActionStore';
+import { generateScript, splitScriptPayload } from '../services/api';
 import { ThemeToggle } from '../context/ThemeContext';
 import ScriptGenerationStudioPanel from '../components/ScriptGenerationStudioPanel';
 import ErrorAlertPanel from '../components/ErrorAlertPanel';
 import Button from '../components/ui/Button';
+import GoogleDocsPoweredBadge from '../components/ui/GoogleDocsPoweredBadge';
+import DocsPromptHints from '../components/DocsPromptHints';
+import AgentRunSummaryCard from '../components/AgentRunSummaryCard';
+import DocsConfirmationModal from '../components/DocsConfirmationModal';
+import { hasDocsIntent } from '../utils/docsIntent';
 import {
   ArrowLeft,
   Copy,
@@ -63,6 +69,16 @@ const PRESETS = [
   }
 ];
 
+// Backend accepts at most 10 key points (Google Docs hints count as points).
+const MAX_KEY_POINTS = 10;
+
+// Plain-language Google Docs instructions added as key points by the hint pills.
+const SCRIPT_DOCS_HINTS = [
+  { label: 'Save script to Google Docs', text: 'Save the final script to a new Google Doc' },
+  { label: 'Update existing doc', text: 'Append this script to my existing Google Doc on this topic' },
+  { label: 'Read research from Docs', text: 'Use my research notes from Google Docs' },
+];
+
 export default function ScriptWorkspaceView({ onBack, onNavigateLegal }) {
   const script = useScriptStore((state) => state.script);
   const isLoading = useScriptStore((state) => state.isLoading);
@@ -71,6 +87,10 @@ export default function ScriptWorkspaceView({ onBack, onNavigateLegal }) {
   const setLoading = useScriptStore((state) => state.setLoading);
   const setError = useScriptStore((state) => state.setError);
   const reset = useScriptStore((state) => state.reset);
+  const agentRun = useScriptStore((state) => state.agentRun);
+  const setAgentRun = useScriptStore((state) => state.setAgentRun);
+  const openDocsConfirmation = useDocsActionStore((state) => state.openConfirmation);
+  const resetDocs = useDocsActionStore((state) => state.reset);
 
   const researchDossier = useResearchStore((state) => state.dossier);
 
@@ -88,6 +108,9 @@ export default function ScriptWorkspaceView({ onBack, onNavigateLegal }) {
   // Local submission state ensures immediate synchronous re-render on click
   const [isLocalSubmitting, setIsLocalSubmitting] = useState(false);
   const effectiveLoading = isLoading || isLocalSubmitting;
+
+  // Whether the in-flight request includes a Google Docs instruction (drives telemetry)
+  const [runDocsRequested, setRunDocsRequested] = useState(false);
 
   // Live generation timer
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -128,9 +151,17 @@ export default function ScriptWorkspaceView({ onBack, onNavigateLegal }) {
   };
 
   const handleAddPoint = () => {
-    if (!newPoint.trim()) return;
+    if (!newPoint.trim() || points.length >= MAX_KEY_POINTS) return;
     setPoints([...points, newPoint.trim()]);
     setNewPoint('');
+  };
+
+  const toggleDocsHint = (hint) => {
+    if (points.includes(hint.text)) {
+      setPoints(points.filter((p) => p !== hint.text));
+    } else if (points.length < MAX_KEY_POINTS) {
+      setPoints([...points, hint.text]);
+    }
   };
 
   const handleRemovePoint = (index) => {
@@ -158,19 +189,24 @@ export default function ScriptWorkspaceView({ onBack, onNavigateLegal }) {
       return;
     }
 
+    const keyPoints = points.filter(Boolean).slice(0, MAX_KEY_POINTS);
+
     setIsLocalSubmitting(true);
     setScript(null);
+    setAgentRun(null);
+    resetDocs();
     setLoading(true);
     setError(null);
     setShowSuccessBanner(false);
     setElapsedSeconds(0);
+    setRunDocsRequested(hasDocsIntent([topic, ...keyPoints]));
 
     const startTime = Date.now();
 
     try {
       const response = await generateScript({
         topic: topic.trim(),
-        keyPoints: points.filter(Boolean),
+        keyPoints,
         researchDossier: researchDossier || null
       });
 
@@ -180,8 +216,14 @@ export default function ScriptWorkspaceView({ onBack, onNavigateLegal }) {
       }
 
       if (response.data?.success && response.data?.data) {
-        setScript(response.data.data);
-        setShowSuccessBanner(true);
+        const { script: nextScript, agent, pendingConfirmation } = splitScriptPayload(response.data.data);
+        if (!nextScript && !agent) {
+          throw new Error('The script engine returned an empty response.');
+        }
+        setScript(nextScript);
+        setAgentRun(agent);
+        setShowSuccessBanner(Boolean(nextScript));
+        if (pendingConfirmation) openDocsConfirmation('script', pendingConfirmation);
       } else {
         throw new Error(response.data?.message || 'Failed to generate script');
       }
@@ -319,6 +361,7 @@ ${script.sections?.outro || ''}
           </div>
 
           <div className="flex items-center gap-3">
+            <GoogleDocsPoweredBadge size="sm" className="hidden md:inline-flex" />
             <div className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-[11px] font-mono font-semibold text-amber-600 dark:text-amber-400">
               1,000 WORDS LIMIT
             </div>
@@ -421,7 +464,7 @@ ${script.sections?.outro || ''}
             <div className="space-y-2.5">
               <label className="text-xs font-mono font-semibold uppercase tracking-wider text-theme-secondary flex items-center justify-between">
                 <span>2. KEY POINTS TO ADD</span>
-                <span className="text-[10px] text-theme-muted font-normal">({points.length} points)</span>
+                <span className="text-[10px] text-theme-muted font-normal">({points.length}/{MAX_KEY_POINTS} points)</span>
               </label>
 
               {/* Point Items List */}
@@ -471,12 +514,20 @@ ${script.sections?.outro || ''}
                 <button
                   type="button"
                   onClick={handleAddPoint}
-                  className="px-3.5 py-2 rounded-xl bg-theme-elevated hover:bg-theme-hover border border-theme-subtle text-theme-secondary text-xs font-mono font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  disabled={points.length >= MAX_KEY_POINTS}
+                  className="px-3.5 py-2 rounded-xl bg-theme-elevated hover:bg-theme-hover border border-theme-subtle text-theme-secondary text-xs font-mono font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>ADD</span>
                 </button>
               </div>
+
+              <DocsPromptHints
+                hints={SCRIPT_DOCS_HINTS}
+                isActive={(text) => points.includes(text)}
+                onToggle={toggleDocsHint}
+                disabled={effectiveLoading}
+              />
             </div>
 
             {/* Architecture Details Pill */}
@@ -529,6 +580,7 @@ ${script.sections?.outro || ''}
                 <ScriptGenerationStudioPanel
                   topic={topic}
                   elapsedSeconds={elapsedSeconds}
+                  docsRequested={runDocsRequested}
                 />
               </motion.div>
             )}
@@ -563,8 +615,22 @@ ${script.sections?.outro || ''}
               </motion.div>
             )}
 
+            {/* ── Agent run summary + Google Docs outcomes ── */}
+            {!effectiveLoading && agentRun && (
+              <motion.div
+                key="script-agent-summary"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="mb-6"
+              >
+                <AgentRunSummaryCard agentRun={agentRun} source="script" />
+              </motion.div>
+            )}
+
             {/* ── 3. EMPTY STATE (No script yet & no active error) ── */}
-            {!script && !effectiveLoading && !error && (
+            {!script && !agentRun && !effectiveLoading && !error && (
               <motion.div
                 key="script-empty-state"
                 initial={{ opacity: 0, y: 10 }}
@@ -871,6 +937,7 @@ ${script.sections?.outro || ''}
         </div>
       </footer>
 
+      <DocsConfirmationModal />
     </div>
   );
 }

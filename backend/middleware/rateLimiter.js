@@ -58,3 +58,14 @@ export const pdfExportLimiter = createRateLimiter({
   message: 'PDF export rate limit reached for this IP.',
   actionHint: 'Please wait a few minutes before downloading additional PDF briefs.',
 });
+
+/**
+ * 4. Google Docs Confirmation Limiter: protects approve/skip of pending Docs changes
+ * Limit: 40 confirmations per 15 minutes per IP
+ */
+export const docsConfirmLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: 'Google Docs confirmation rate limit reached for this IP.',
+  actionHint: 'Please wait a few minutes before approving or skipping more Google Docs changes.',
+});

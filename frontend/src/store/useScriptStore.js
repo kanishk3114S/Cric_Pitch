@@ -10,11 +10,15 @@ const useScriptStore = create((set) => ({
   // Error message if generation fails
   error: null,
 
+  // Agentic run metadata (tool trace, summary, notices) — null for deterministic runs
+  agentRun: null,
+
   // Actions
   setScript: (script) => set((state) => ({ script, error: null, isLoading: script ? false : state.isLoading })),
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error, isLoading: false }),
-  reset: () => set({ script: null, isLoading: false, error: null }),
+  setAgentRun: (agentRun) => set({ agentRun: agentRun || null }),
+  reset: () => set({ script: null, isLoading: false, error: null, agentRun: null }),
 }));
 
 export default useScriptStore;

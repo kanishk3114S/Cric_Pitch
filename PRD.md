@@ -826,4 +826,158 @@ flowchart TD
 
 ---
 
-*End of Product Requirements Document & Technical Architecture Blueprint v2.0.*
+## 8. Phase 2: Agentic AI & Google Docs MCP Integration Blueprint
+
+**Phase Status:** Planned / Next Implementation Phase  
+**Architecture Target:** Upgrade `researchAgent` and `scriptAgent` from deterministic single-pass pipelines into tool-using, MCP-connected agents capable of full Google Docs CRUD (Create, Read, Update, Delete) via natural-language prompts.
+
+---
+
+### 8.1 Core Shift: Deterministic Pipelines → True Agentic System
+
+In v2.0, `runResearchAgent` and `generateHinglishScript` are deterministic workflows: JavaScript code decides what to run, calls Gemini **once** with zero function-calling tools, and returns a fixed JSON response.
+
+Phase 2 upgrades CricScript AI into an **agentic tool-calling architecture** built around three pillars:
+
+1. **Embedded MCP Client in the Express Backend (`@modelcontextprotocol/sdk`):**
+   - A singleton MCP Client manager in `backend/mcp/` spawns/connects to a dedicated **Google Docs + Drive MCP Server** (`stdio` transport locally or `Streamable HTTP` in multi-process deployments).
+   - At startup (or lazily on first agent call), the client calls `listTools()`, converts the MCP tool JSON schemas into Gemini `functionDeclarations`, and routes any Google Docs tool calls from Gemini to the MCP server.
+
+2. **Gemini Function-Calling Agentic Loop (`while step < maxSteps`):**
+   - Instead of a single `ai.models.generateContent()` call, each agent runs a bounded reasoning loop (e.g., `MAX_AGENT_STEPS = 8`):
+     1. Send the user's prompt, system instructions, and `tools: [{ functionDeclarations }]` to Gemini (`@google/genai`).
+     2. If Gemini emits `functionCalls`, execute each requested tool (local CricPitch tool, sub-agent tool, or MCP tool via the MCP client).
+     3. Append the tool execution output (`functionResponse`) back into the model conversation history.
+     4. Repeat until Gemini produces the final structured response (or hits `MAX_AGENT_STEPS` / timeout) — or pauses for user confirmation on a destructive action.
+
+3. **Single-Creator OAuth 2.0 & Destructive-Action Guardrails:**
+   - **Zero-UI-Login Preservation:** Preserves CricScript's stateless creator-studio UX by authenticating the Google Docs MCP Server against the creator's own Google account using an OAuth 2.0 Refresh Token (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) stored in `backend/.env` (never exposed to the frontend). *(If multi-user SaaS is ever added later, only the token source swaps from `.env` to a per-session OAuth token).*
+   - **Human-in-the-Loop Confirmation for Destructive Operations:** Any destructive Google Docs/Drive action (`gdocs_delete_document`, or large/full-document `gdocs_delete_content` / overwrite) **must not** execute silently. Instead, the agent returns a structured `pendingConfirmation` action token describing the exact target document ID/title and operation, and executes only after the user explicitly confirms via UI/API.
+
+---
+
+### 8.2 Selected Agent Architecture: Option A (Shared MCP Client + Both Agents Upgraded)
+
+Both `researchAgent` and `scriptAgent` connect to the **same shared backend MCP Client**, and both run real tool-using agentic loops while remaining **backward-compatible** with existing v2.0 endpoints.
+
+```mermaid
+flowchart TB
+    User["Creator Prompt / Studio UI"] --> API["Express API (/api/v1/research, /api/v1/scripts, /api/v1/agent)"]
+    API --> RA["Research Agent (Gemini Function-Calling Loop)"]
+    API --> SA["Script Agent (Gemini Function-Calling Loop)"]
+
+    RA -->|Local Tools| RT["webSearch (Tavily), getPlayerStats, getPreMatchForm, getPlayerQuotes, getMatchConditions"]
+    SA -->|Local Tool| ST["retrieveStyleExemplars (Pinecone / Local Archive)"]
+    SA -->|Agent-Calls-Agent Tool| RA
+
+    RA -->|Tool Calls| MCPC["Shared MCP Client (@modelcontextprotocol/sdk)"]
+    SA -->|Tool Calls| MCPC
+
+    MCPC <-->|MCP Protocol (stdio / HTTP)| MCPS["Custom Google Docs + Drive MCP Server"]
+    MCPS -->|googleapis SDK + OAuth2| GDOCS["Google Docs API (documents.*)"]
+    MCPS -->|googleapis SDK + OAuth2| GDRIVE["Google Drive API (files.*)"]
+```
+
+#### Agent Tool Ownership
+
+| Agent | Local & Sub-Agent Tools | MCP Tools (Google Docs & Drive) | Example Prompt Behavior |
+| :--- | :--- | :--- | :--- |
+| **Research Agent** (`backend/researchAgent/`) | `webSearch`, `getPlayerStats`, `getPreMatchForm`, `getPlayerQuotes`, `getMatchConditions` | `gdocs_list_docs`, `gdocs_read_doc`, `gdocs_create_doc`, `gdocs_append_text`, `gdocs_replace_text`, `gdocs_delete_range`, `gdocs_delete_doc` | *"Research the 2019 WC Final overthrow, check if a doc for it already exists, and save or update the research dossier in Google Docs."* |
+| **Script Writing Agent** (`backend/scriptAgent/`) | `retrieveStyleExemplars` (Pinecone / local chunks), **`runResearchAgent`** (Agent-calling-Agent tool) | `gdocs_list_docs`, `gdocs_read_doc`, `gdocs_create_doc`, `gdocs_append_text`, `gdocs_replace_text`, `gdocs_delete_range`, `gdocs_delete_doc` | *"Read my '2019 WC Research' Google Doc, generate a 5-min Hinglish script in my cadence, and post it as a new Google Doc"* — OR — *"Research Bumrah's 2024 T20 WC bowling and write the script straight into a Google Doc."* (Script Agent calls Research Agent first, then creates the Doc.) |
+
+> **Backward Compatibility:** Existing deterministic UI flows (`POST /api/v1/research/generate` without a Docs/agent prompt, and `POST /api/v1/scripts/generate` with a supplied `researchDossier`) continue to work fast and predictably. When a user supplies an agentic prompt / Google Docs directive (or calls the unified agent endpoint), the agentic tool loop engages.
+
+---
+
+### 8.3 Google Docs + Google Drive API Split & MCP Server Design
+
+In Google's ecosystem, "Google Docs operations" require **two separate Google APIs**. The custom MCP Server (`backend/mcp-google-docs-server/` or standalone workspace package) wraps `googleapis` and exposes unified tools across both:
+
+| Operation Category | Underlying Google API | MCP Tool Name | Key Parameters | Confirmation Required? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Search / List Docs** | Google Drive API (`files.list`) | `gdocs_list_docs` | `query`, `limit` | No |
+| **Read Doc Content** | Google Docs API (`documents.get`) | `gdocs_read_doc` | `documentId` | No |
+| **Create & Post Doc** | Google Docs API (`documents.create` + `batchUpdate`) + Drive (`files.update` for folder placement) | `gdocs_create_doc` | `title`, `content` (formatted sections), `folderId?` | No |
+| **Append / Insert Text** | Google Docs API (`documents.get` + `documents.batchUpdate` `insertText`) | `gdocs_append_text` | `documentId`, `text`, `insertAtEnd?` | No |
+| **Find & Replace / Edit Section** | Google Docs API (`documents.batchUpdate` `replaceAllText` / targeted range update) | `gdocs_replace_text` | `documentId`, `findText`, `replaceText` | No (unless replacing >50% of doc) |
+| **Delete Content Inside Doc** | Google Docs API (`documents.batchUpdate` `deleteContentRange`) | `gdocs_delete_range` | `documentId`, `startIndex`, `endIndex` (or matched section heading) | **Yes** (if deleting full section/large block) |
+| **Trash / Delete Entire Doc** | Google Drive API (`files.update` `{ trashed: true }`) | `gdocs_delete_doc` | `documentId`, `permanent?` (default `false` -> Move to Trash) | **Yes (Mandatory)** |
+
+#### Security & Reliability Guardrails for MCP Execution
+1. **Trash-by-Default Deletion:** `gdocs_delete_doc` moves documents to Google Drive **Trash** (`trashed: true`) by default rather than permanent deletion (`files.delete`), providing a 30-day recovery safety net.
+2. **Optional Folder Sandboxing (`GOOGLE_DRIVE_FOLDER_ID`):** When configured, `gdocs_create_doc` places new docs inside a dedicated CricPitch Drive folder and `gdocs_list_docs` can scope searches cleanly to project documents.
+3. **Loop & Token Bounds:** Enforce `MAX_AGENT_STEPS = 8`, per-tool timeouts (`15s`–`40s`), and Joi/Zod argument validation inside every MCP tool handler before calling `googleapis`.
+4. **Error Classification Integration:** Map Google OAuth errors (`invalid_grant`, `401`, `403`), quota limits (`429`), and missing document IDs (`404`) through CricScript's `errorClassifier.js` + `AppError` pipeline with clear `actionHint` messages.
+
+---
+
+### 8.4 Phase 2 Verification Checklist (Pre-Implementation Targets)
+
+- [ ] **MCP Server Standalone Test:** MCP server starts via `stdio`, registers all 7 `gdocs_*` tools, and passes `listTools()` inspection.
+- [ ] **Agentic Research → Google Docs:** Prompting *"Research [topic] and save it to Google Docs"* triggers `webSearch` / cricket tools -> `gdocs_create_doc` and returns the clickable `https://docs.google.com/document/d/...` URL.
+- [ ] **Agent-Calls-Agent Flow:** Prompting Script Agent with *"Research [topic] and write a Hinglish script in Google Docs"* causes `scriptAgent` to invoke `runResearchAgent` -> `retrieveStyleExemplars` -> `gdocs_create_doc`.
+- [ ] **Update & Read Flow:** Prompting *"Read my [Doc Title] and rewrite the intro / append a new outro"* calls `gdocs_list_docs` -> `gdocs_read_doc` -> `gdocs_append_text` / `gdocs_replace_text`.
+- [ ] **Destructive Confirmation Flow:** Prompting *"Delete [Doc Title]"* pauses with a `pendingConfirmation` payload and only moves the file to Trash after explicit confirmation.
+
+---
+
+### 8.5 Manual Pre-Flight Steps (Complete Before AI Implementation)
+
+Complete these manual setup steps in Google Cloud Console and your local environment **before** instructing an AI coding agent (Claude / Antigravity) to implement Phase 2:
+
+1. **Create or Select a Google Cloud Project**
+   - Go to [Google Cloud Console](https://console.cloud.google.com/) and create a project (e.g., `cricpitch-mcp`).
+
+2. **Enable Required Google APIs**
+   - In **APIs & Services → Library**, search for and **Enable BOTH**:
+     - **Google Docs API** (`docs.googleapis.com`)
+     - **Google Drive API** (`drive.googleapis.com`)
+
+3. **Configure the OAuth Consent Screen**
+   - Go to **APIs & Services → OAuth consent screen** (Google Auth Platform).
+   - Select **External** (unless using a Google Workspace organization account, in which case Internal works too).
+   - Fill in App Name (`CricPitch Studio`) and your developer email.
+   - Under **Scopes**, add:
+     - `https://www.googleapis.com/auth/documents` (read/write/edit inside Google Docs)
+     - `https://www.googleapis.com/auth/drive` *(required if you want the agent to find, edit, or delete **existing** Google Docs you created outside CricPitch)* **OR** `https://www.googleapis.com/auth/drive.file` *(safer/stricter: restricts the agent to only Docs created or opened by CricPitch)*.
+   - Under **Test users** (while Publishing status is *Testing*), add **your own Gmail address**. *(Important: Unverified Testing apps expire refresh tokens after 7 days unless you stay aware of re-auth or publish internally/keep a quick refresh helper.)*
+
+4. **Create OAuth 2.0 Client Credentials**
+   - Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
+   - Choose **Web application**.
+   - Add Authorized redirect URIs:
+     - `https://developers.google.com/oauthplayground` (if using OAuth Playground to grab your refresh token)
+     - `http://localhost:5000/api/v1/auth/google/callback` (optional, for local token refresh script)
+   - Copy the generated **Client ID** and **Client Secret**.
+
+5. **Generate Your Personal `GOOGLE_REFRESH_TOKEN`**
+   - Open [Google OAuth 2.0 Playground](https://developers.google.com/oauthplayground/).
+   - Click the top-right gear icon (**Settings**) → check **"Use your own OAuth credentials"** → paste your `Client ID` and `Client Secret`.
+   - In Step 1 (Select & authorize APIs), enter both scopes:
+     - `https://www.googleapis.com/auth/documents`
+     - `https://www.googleapis.com/auth/drive` (or `drive.file`)
+   - Click **Authorize APIs**, sign in with your Test User Gmail, and accept permissions.
+   - In Step 2, click **Exchange authorization code for tokens** and copy the **`refresh_token`**.
+
+6. **(Optional) Create a Dedicated CricPitch Folder in Google Drive**
+   - Create a folder in Google Drive (e.g., `CricPitch Studio Docs`), open it, and copy the folder ID from the URL (`https://drive.google.com/drive/folders/<THIS_FOLDER_ID>`).
+
+7. **Add Credentials to `backend/.env` (and Verify `.gitignore`)**
+   - Confirm `.env` is listed in `.gitignore` and `backend/.gitignore` (never commit secrets).
+   - Add these keys to `backend/.env`:
+     ```env
+     # --- Google Docs & Drive MCP Integration (Phase 2) ---
+     GOOGLE_CLIENT_ID=your_oauth_client_id
+     GOOGLE_CLIENT_SECRET=your_oauth_client_secret
+     GOOGLE_REFRESH_TOKEN=your_oauth_refresh_token
+     # Optional: scopes new docs into a dedicated Drive folder
+     GOOGLE_DRIVE_FOLDER_ID=your_optional_drive_folder_id
+     ```
+   - *(Also mirror placeholder names in `backend/.env.example` during implementation.)*
+
+8. **Baseline Health Check Before Implementation Starts**
+   - Verify Node.js v22+ (`node -v`), confirm `GEMINI_API_KEY`, `TAVILY_API_KEY`, and `PINECONE_API_KEY` are valid in `backend/.env`, and run `npm test` inside `backend/` so you know the v2.0 baseline passes before Phase 2 edits begin.
+
+---
+
+*End of Product Requirements Document & Technical Architecture Blueprint (v2.0 + Phase 2 MCP Blueprint).*

@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Search, FileText, CheckCircle2 } from 'lucide-react';
 import { ThemeToggle } from '../context/ThemeContext';
 import Button from '../components/ui/Button';
+import GoogleDocsPoweredBadge from '../components/ui/GoogleDocsPoweredBadge';
 
 export default function EngineHubView({ onBack, onSelectEngine, onNavigateLegal }) {
   return (
@@ -45,6 +46,7 @@ export default function EngineHubView({ onBack, onSelectEngine, onNavigateLegal 
         </Button>
 
         <div className="flex items-center gap-3">
+          <GoogleDocsPoweredBadge className="hidden md:inline-flex" />
           <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-theme-elevated border border-theme-subtle">
             <span className="w-2 h-2 rounded-full bg-[#D91F2B] animate-pulse" />
             <span className="text-xs font-mono text-theme-secondary uppercase tracking-wider">
@@ -112,6 +114,7 @@ export default function EngineHubView({ onBack, onSelectEngine, onNavigateLegal 
               <h3 className="text-3xl font-cricket-title tracking-wide text-theme-primary uppercase group-hover:text-emerald-500 dark:group-hover:text-emerald-300 transition-colors">
                 CRICKET RESEARCH AGENT
               </h3>
+              <GoogleDocsPoweredBadge size="sm" align="left" className="mt-2" />
 
               <p className="text-theme-secondary text-sm leading-relaxed mt-3 max-w-sm">
                 Autonomous investigative agent. Runs multi-hop web searches across scorecards, pitch dynamics,
@@ -191,6 +194,7 @@ export default function EngineHubView({ onBack, onSelectEngine, onNavigateLegal 
               <h3 className="text-3xl font-cricket-title tracking-wide text-theme-primary uppercase group-hover:text-amber-500 dark:group-hover:text-amber-300 transition-colors">
                 MATCH SCRIPTWRITER
               </h3>
+              <GoogleDocsPoweredBadge size="sm" align="left" className="mt-2" />
 
               <p className="text-theme-secondary text-sm leading-relaxed mt-3 max-w-sm">
                 Transfers the acoustic cadence, dramatic pauses, and sentence rhythm of your past reference scripts.

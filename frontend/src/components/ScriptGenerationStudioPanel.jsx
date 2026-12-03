@@ -12,6 +12,7 @@ import {
   Mic,
   Cpu
 } from 'lucide-react';
+import AgentPipelineTelemetry from './AgentPipelineTelemetry';
 
 const WORKFLOW_STAGES = [
   {
@@ -64,7 +65,7 @@ const NARRATIVE_INSIGHTS = [
   'Retention Discipline: Capping commentary under 1,000 words prevents video retention drop-off.',
 ];
 
-export default function ScriptGenerationStudioPanel({ topic, elapsedSeconds = 0 }) {
+export default function ScriptGenerationStudioPanel({ topic, elapsedSeconds = 0, docsRequested = false }) {
   // Determine active illustrative stage based on elapsed time
   let currentStageIndex = 0;
   for (let i = WORKFLOW_STAGES.length - 1; i >= 0; i--) {
@@ -222,6 +223,15 @@ export default function ScriptGenerationStudioPanel({ topic, elapsedSeconds = 0 
           })}
         </div>
       </div>
+
+      {/* ── Agent & Google Docs MCP Pipeline Telemetry ── */}
+      <AgentPipelineTelemetry
+        className="relative z-10 my-2"
+        accent="amber"
+        elapsedSeconds={elapsedSeconds}
+        docsRequested={docsRequested}
+        toolsLabel="Style & research tools"
+      />
 
       {/* ── Dynamic Live Shimmer Teleprompter Skeleton ── */}
       <div className="relative z-10 my-3 p-4 rounded-2xl bg-theme-elevated/50 border border-theme-subtle space-y-2">

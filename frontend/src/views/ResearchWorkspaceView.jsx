@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import useResearchStore from '../store/useResearchStore';
-import { generateResearch, exportToPDF } from '../services/api';
+import useDocsActionStore from '../store/useDocsActionStore';
+import { generateResearch, exportToPDF, splitResearchPayload } from '../services/api';
 import { ThemeToggle } from '../context/ThemeContext';
 import ErrorAlertPanel from '../components/ErrorAlertPanel';
 import Button from '../components/ui/Button';
+import GoogleDocsPoweredBadge from '../components/ui/GoogleDocsPoweredBadge';
+import DocsPromptHints from '../components/DocsPromptHints';
+import AgentPipelineTelemetry from '../components/AgentPipelineTelemetry';
+import AgentRunSummaryCard from '../components/AgentRunSummaryCard';
+import DocsConfirmationModal from '../components/DocsConfirmationModal';
+import { buildPreContext, hasDocsIntent } from '../utils/docsIntent';
 import {
   ArrowLeft,
   ArrowRight,
@@ -151,6 +158,15 @@ const PRESETS = [
   }
 ];
 
+// Plain-language Google Docs instructions appended to the angles box by the hint pills.
+const RESEARCH_DOCS_HINTS = [
+  { label: 'Save dossier to Google Docs', text: 'Save the final dossier to a new Google Doc' },
+  { label: 'Update existing doc', text: 'Append the new findings to my existing Google Doc on this topic' },
+  { label: 'Read research from Docs', text: 'Read my research notes from Google Docs first' },
+];
+
+const splitLines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);
+
 export default function ResearchWorkspaceView({ onBack, onNavigateLegal }) {
   const dossier = useResearchStore((state) => state.dossier);
   const isLoading = useResearchStore((state) => state.isLoading);
@@ -159,6 +175,10 @@ export default function ResearchWorkspaceView({ onBack, onNavigateLegal }) {
   const setLoading = useResearchStore((state) => state.setLoading);
   const setError = useResearchStore((state) => state.setError);
   const reset = useResearchStore((state) => state.reset);
+  const agentRun = useResearchStore((state) => state.agentRun);
+  const setAgentRun = useResearchStore((state) => state.setAgentRun);
+  const openDocsConfirmation = useDocsActionStore((state) => state.openConfirmation);
+  const resetDocs = useDocsActionStore((state) => state.reset);
 
   const [topic, setTopic] = useState('');
   const [preContextText, setPreContextText] = useState('');
@@ -174,6 +194,9 @@ export default function ResearchWorkspaceView({ onBack, onNavigateLegal }) {
   // Local submission state ensures immediate synchronous re-render on click
   const [isLocalSubmitting, setIsLocalSubmitting] = useState(false);
   const effectiveLoading = isLoading || isLocalSubmitting;
+
+  // Whether the in-flight request includes a Google Docs instruction (drives telemetry)
+  const [runDocsRequested, setRunDocsRequested] = useState(false);
 
   // Timer while agent is searching
   useEffect(() => {
@@ -204,17 +227,17 @@ export default function ResearchWorkspaceView({ onBack, onNavigateLegal }) {
 
     setIsLocalSubmitting(true);
     setDossier(null);
+    setAgentRun(null);
+    resetDocs();
     setLoading(true);
     setError(null);
     setShowSuccessBanner(false);
     setElapsedSeconds(0);
     setLoadingStep(0);
 
-    const preContext = preContextText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .slice(0, 5);
+    // Up to 5 research angles + up to 2 Google Docs instruction lines
+    const preContext = buildPreContext(preContextText);
+    setRunDocsRequested(hasDocsIntent([topic, ...preContext]));
 
     const startTime = Date.now();
 
@@ -232,8 +255,14 @@ export default function ResearchWorkspaceView({ onBack, onNavigateLegal }) {
       }
 
       if (response.data.success) {
-        setDossier(response.data.data?.dossier || response.data.data);
-        setShowSuccessBanner(true);
+        const { dossier: nextDossier, agent, pendingConfirmation } = splitResearchPayload(response.data.data);
+        if (!nextDossier && !agent) {
+          throw new Error('The research engine returned an empty response.');
+        }
+        setDossier(nextDossier);
+        setAgentRun(agent);
+        setShowSuccessBanner(Boolean(nextDossier));
+        if (pendingConfirmation) openDocsConfirmation('research', pendingConfirmation);
       } else {
         throw new Error(response.data.message || 'Failed to compile research');
       }
@@ -314,11 +343,22 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
 
   const handleNewTopic = () => {
     reset();
+    resetDocs();
     setTopic('');
     setPreContextText('');
   };
 
   const report = dossier?.synthesizedReport;
+
+  const preContextLines = splitLines(preContextText);
+  const isHintActive = (text) => preContextLines.includes(text);
+  const toggleDocsHint = (hint) => {
+    const lines = splitLines(preContextText);
+    const next = lines.includes(hint.text)
+      ? lines.filter((l) => l !== hint.text)
+      : [...lines, hint.text];
+    setPreContextText(next.join('\n'));
+  };
 
   const agentSteps = [
     { title: 'Step 1: Connecting to Research Engine...', desc: 'Initializing multi-hop research orchestrator' },
@@ -350,7 +390,8 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
           </div>
 
           <div className="flex items-center gap-3">
-            {dossier && (
+            <GoogleDocsPoweredBadge size="sm" className="hidden md:inline-flex" />
+            {(dossier || agentRun) && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -448,7 +489,7 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
                   <label className="text-theme-secondary text-xs font-bold uppercase tracking-wider">
                     Key Angles to Investigate
                   </label>
-                  <span className="text-[11px] text-theme-muted">1 per line, max 5</span>
+                  <span className="text-[11px] text-theme-muted">1 per line, max 5 (+ Docs notes)</span>
                 </div>
                 <textarea
                   value={preContextText}
@@ -456,6 +497,13 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
                   rows={4}
                   placeholder={`Pitch deterioration and reverse swing\nPlayer pre-tournament form\nControversial umpire decisions\nPress conference quotes`}
                   className="w-full bg-theme-input text-theme-primary border border-theme-subtle focus:border-emerald-500 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none placeholder-theme-dim resize-none transition-colors"
+                />
+                <DocsPromptHints
+                  className="mt-2"
+                  hints={RESEARCH_DOCS_HINTS}
+                  isActive={isHintActive}
+                  onToggle={toggleDocsHint}
+                  disabled={effectiveLoading}
                 />
               </div>
 
@@ -637,6 +685,14 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
                     );
                   })}
                 </div>
+
+                <AgentPipelineTelemetry
+                  className="relative z-10"
+                  accent="emerald"
+                  elapsedSeconds={elapsedSeconds}
+                  docsRequested={runDocsRequested}
+                  toolsLabel="Search tools"
+                />
               </motion.div>
             )}
           </AnimatePresence>
@@ -650,8 +706,11 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
             />
           )}
 
+          {/* Agent run summary + Google Docs outcomes */}
+          {!effectiveLoading && <AgentRunSummaryCard agentRun={agentRun} source="research" />}
+
           {/* Empty State: Curated Legendary Case Studies Launchpad */}
-          {!dossier && !effectiveLoading && !error && (
+          {!dossier && !agentRun && !effectiveLoading && !error && (
             <div className="relative rounded-2xl p-6 md:p-8 border border-theme-subtle bg-theme-card overflow-hidden shadow-theme-card space-y-6">
               <div className="absolute inset-0 pointer-events-none overflow-hidden">
                 <picture className="w-full h-full">
@@ -1166,6 +1225,7 @@ ${(report?.statHighlights || []).map((s) => `- **${s.metric}**: ${s.value} (${s.
         </div>
       </footer>
 
+      <DocsConfirmationModal />
     </div>
   );
 }

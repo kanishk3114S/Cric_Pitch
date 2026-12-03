@@ -17,6 +17,9 @@ const useResearchStore = create((set) => ({
   // Any error message to show to the user
   error: null,
 
+  // Agentic run metadata (tool trace, summary, notices) — null for deterministic runs
+  agentRun: null,
+
   // ── Actions ─────────────────────────────────────────────────────────────
 
   // Save the dossier when the agent returns it
@@ -28,8 +31,11 @@ const useResearchStore = create((set) => ({
   // Save error messages
   setError: (error) => set({ error, isLoading: false }),
 
+  // Save agentic run metadata returned by the backend
+  setAgentRun: (agentRun) => set({ agentRun: agentRun || null }),
+
   // Clear everything (start fresh)
-  reset: () => set({ dossier: null, isLoading: false, error: null }),
+  reset: () => set({ dossier: null, isLoading: false, error: null, agentRun: null }),
 }));
 
 export default useResearchStore;
