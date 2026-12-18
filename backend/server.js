@@ -10,8 +10,12 @@ import dotenv from 'dotenv';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-dotenv.config({ path: path.resolve(__dirname, '../.env'), override: true });
-dotenv.config({ path: path.resolve(__dirname, '.env'), override: true });
+// Locally, .env files win over stale shell variables. On Render (which sets RENDER=true),
+// platform-provided values such as PORT must never be overridden by a .env file, or the
+// service binds to the wrong port and Render's proxy answers every request with 502/503.
+const overrideEnv = !process.env.RENDER;
+dotenv.config({ path: path.resolve(__dirname, '../.env'), override: overrideEnv });
+dotenv.config({ path: path.resolve(__dirname, '.env'), override: overrideEnv });
 
 export function getSanitizedKey(envName) {
   const raw = process.env[envName] || '';
@@ -163,11 +167,10 @@ app.use(requestLogger);
 app.use(express.json({ limit: '150kb' }));
 app.use(express.urlencoded({ extended: false, limit: '50kb' }));
 
-// ── 5. Global API Rate Limiting ────────────────────────────────────────────
-// Apply 120 req/15min general guardrail to all /api/v1 routes
-app.use('/api/v1', globalLimiter);
-
-// ── 6. Liveness and Readiness Health Checks ────────────────────────────────
+// ── 5. Liveness and Readiness Health Checks ────────────────────────────────
+// Registered BEFORE the rate limiter: Render probes the health check path every few
+// seconds, and a rate-limited (429) health check makes Render mark the instance
+// unhealthy and stop routing traffic to it (visitors then see 503).
 /**
  * Liveness probe for Render / Docker orchestration: verifies process is alive.
  */
@@ -202,6 +205,10 @@ app.get('/api/v1/ready', (req, res) => {
     stateless: true,
   });
 });
+
+// ── 6. Global API Rate Limiting ────────────────────────────────────────────
+// Apply 120 req/15min general guardrail to all other /api/v1 routes
+app.use('/api/v1', globalLimiter);
 
 // ── 7. Business Logic Routes ───────────────────────────────────────────────
 app.use('/api/v1/research', researchRoutes);

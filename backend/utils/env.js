@@ -9,9 +9,11 @@ import dotenv from 'dotenv';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load root .env and backend .env with override: true
-dotenv.config({ path: path.resolve(__dirname, '../../.env'), override: true });
-dotenv.config({ path: path.resolve(__dirname, '../.env'), override: true });
+// Load root .env and backend .env. Locally they override stale shell variables; on Render
+// (RENDER=true) platform-provided values such as PORT always win over any .env file.
+const overrideEnv = !process.env.RENDER;
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), override: overrideEnv });
+dotenv.config({ path: path.resolve(__dirname, '../.env'), override: overrideEnv });
 
 /**
  * Strips quotes, line breaks, and whitespace from environment values.

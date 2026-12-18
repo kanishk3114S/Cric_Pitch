@@ -23,8 +23,13 @@ const createRateLimiter = ({ windowMs, max, message, actionHint }) => {
     },
     // In multi-instance / reverse proxy setups, trust proxy headers if configured
     validate: { xForwardedForHeader: false },
+    // Never throttle platform health probes (Render pulls an instance out of rotation
+    // when its health check returns 429, which surfaces to visitors as 503).
+    skip: (req) => HEALTH_PROBE_PATHS.has(req.originalUrl.split('?')[0]),
   });
 };
+
+const HEALTH_PROBE_PATHS = new Set(['/api/v1/health', '/api/v1/ready']);
 
 /**
  * 1. Global API Limiter: General protection across all /api/v1 endpoints

@@ -37,6 +37,18 @@ describe('Full-Stack API Integration & Security Suite', () => {
     assert.ok(body.timestamp);
   });
 
+  it('never rate-limits health probes (Render pulls a 429-ing instance out of rotation → 503)', async () => {
+    // Render probes every few seconds; well past the 120 req / 15 min global limit.
+    for (let i = 0; i < 150; i++) {
+      const res = await fetch(`${baseUrl}/api/v1/health`);
+      assert.strictEqual(res.status, 200, `health probe #${i + 1} returned ${res.status}`);
+      await res.arrayBuffer();
+    }
+    const ready = await fetch(`${baseUrl}/api/v1/ready`);
+    assert.notStrictEqual(ready.status, 429);
+    await ready.arrayBuffer();
+  });
+
   it('GET /api/v1/ready returns structured readiness checks', async () => {
     const res = await fetch(`${baseUrl}/api/v1/ready`);
     assert.ok(res.status === 200 || res.status === 503);
