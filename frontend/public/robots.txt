@@ -1,4 +1,4 @@
-# robots.txt for CricScript AI (https://cricpitch.vercel.app)
+# robots.txt for CricScript AI (https://cricscript-ai-backend.onrender.com)
 User-agent: *
 Allow: /
 Allow: /hub
@@ -12,4 +12,4 @@ Disallow: /api/
 Disallow: /api/*
 
 # Sitemap declaration
-Sitemap: https://cricpitch.vercel.app/sitemap.xml
+Sitemap: https://cricscript-ai-backend.onrender.com/sitemap.xml

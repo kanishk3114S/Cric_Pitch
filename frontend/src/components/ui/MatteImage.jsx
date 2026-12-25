@@ -25,7 +25,7 @@ export default function MatteImage({
       aria-hidden="true"
     >
       <picture>
-        {webp && <source srcSet={webp} type="image/webp" />}
+        {webp && <source srcSet={webp} sizes="100vw" type="image/webp" />}
         <img
           src={src}
           alt=""

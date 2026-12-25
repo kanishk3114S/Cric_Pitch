@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import EngineCard from '../EngineCard';
+import TiltCard from '../ui/TiltCard';
 import { ENGINES } from '../../data/engines';
 
 export default function ServicesSection({ onSelectEngine }) {
@@ -15,7 +16,9 @@ export default function ServicesSection({ onSelectEngine }) {
             viewport={{ once: true, margin: '-60px' }}
             transition={{ duration: 0.4, delay: i * 0.1 }}
           >
-            <EngineCard engine={engine} onSelect={() => onSelectEngine(engine.key)} />
+            <TiltCard className="h-full">
+              <EngineCard engine={engine} onSelect={() => onSelectEngine(engine.key)} />
+            </TiltCard>
           </motion.div>
         ))}
       </div>

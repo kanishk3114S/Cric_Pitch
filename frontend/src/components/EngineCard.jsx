@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import MatteImage from './ui/MatteImage';
 import { ACCENTS } from '../utils/accents';
@@ -7,9 +6,7 @@ import { ACCENTS } from '../utils/accents';
 export default function EngineCard({ engine, onSelect }) {
   const tone = ACCENTS[engine.accent];
   return (
-    <motion.article
-      whileHover={{ y: -2 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+    <article
       className="group relative h-full overflow-hidden rounded-3xl border border-theme-medium hover:border-theme-strong bg-theme-card shadow-theme-card transition-colors"
     >
       <MatteImage
@@ -37,6 +34,6 @@ export default function EngineCard({ engine, onSelect }) {
           {engine.cta} <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
         </p>
       </div>
-    </motion.article>
+    </article>
   );
 }

@@ -145,7 +145,7 @@ export default function PrivacyPolicyView({ onBack }) {
             <div className="p-4 rounded-xl bg-theme-card border border-theme-subtle text-xs space-y-1 font-mono text-theme-muted">
               <p><span className="text-theme-primary font-semibold">Service Operator:</span> [Project Owner / Operating Entity Name]</p>
               <p><span className="text-theme-primary font-semibold">Support & Privacy Contact:</span> privacy@[your-domain].com</p>
-              <p><span className="text-theme-primary font-semibold">Platform:</span> CricScript AI (https://cricpitch.vercel.app)</p>
+              <p><span className="text-theme-primary font-semibold">Platform:</span> CricScript AI (https://cricscript-ai-backend.onrender.com)</p>
             </div>
           </section>
         </motion.div>

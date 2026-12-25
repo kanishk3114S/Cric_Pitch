@@ -1080,6 +1080,7 @@ sequenceDiagram
 
 | Area | What it does |
 | :--- | :--- |
+| Landing page | 3D cricket ball you can spin and bowl (three.js, loaded after the page is usable), a real chase that scrolls ball by ball into a script, and archive panels that open to their brief. Reduced-motion and no-WebGL visitors get the full content without the effects. |
 | Sign-in gate | Replaces `/hub`, `/research` and `/script` while signed out |
 | Profile menu | Identity, role, Docs status, Grant Docs Access, sign out |
 | Dossier reader | Sticky section navigation, expandable sections, copy per section |
