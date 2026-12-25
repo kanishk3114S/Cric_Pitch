@@ -327,6 +327,20 @@ describe('Error classification for Google OAuth / Docs failures', () => {
     assert.match(c.actionHint, /Grant Docs Access/);
   });
 
+  it('reports a switched-off Google API as a site setup problem, not a user permission problem', () => {
+    const disabled = (name, host, reason) => classifyError(Object.assign(
+      new Error(`Google Docs gdocs_create_doc failed: ${name} has not been used in project 123456 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/${host}/overview?project=123456 then retry.`),
+      { statusCode: 403, provider: 'google', reason }
+    ));
+    for (const reason of ['accessNotConfigured', 'PERMISSION_DENIED', 'forbidden']) {
+      const c = disabled('Google Docs API', 'docs.googleapis.com', reason);
+      assert.deepEqual([c.statusCode, c.errorType, c.retryable], [503, 'GOOGLE_DOCS_UNAVAILABLE', true]);
+      assert.match(c.message, /Google Docs API/);
+      assert.doesNotMatch(`${c.message} ${c.actionHint}`, /123456|Grant Docs Access/);
+    }
+    assert.match(disabled('Google Drive API', 'drive.googleapis.com', 'accessNotConfigured').message, /Google Drive API/);
+  });
+
   it('classifies missing docs, permission and quota errors distinctly from Gemini errors', () => {
     const g = (status, msg, reason) => classifyError(Object.assign(new Error(msg), { statusCode: status, provider: 'google', reason }));
     assert.equal(g(404, 'Google Docs gdocs_read_doc failed: Requested entity was not found.', 'NOT_FOUND').errorType, 'GOOGLE_DOC_NOT_FOUND');

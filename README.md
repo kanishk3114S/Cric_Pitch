@@ -10,7 +10,7 @@
   <br />
 
   [![CI Quality Gate](https://img.shields.io/badge/CI%2FCD-Passing-10b981?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-  [![Tests](https://img.shields.io/badge/Tests-213%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
+  [![Tests](https://img.shields.io/badge/Tests-214%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
   [![Google Docs MCP](https://img.shields.io/badge/Google%20Docs-MCP%20Powered-4285F4?style=for-the-badge&logo=googledocs&logoColor=white)](#-agentic-ai--google-docs-mcp-integration)
   [![Security Posture](https://img.shields.io/badge/Security-Vibe--Check%20Certified-10b981?style=for-the-badge&logo=shield&logoColor=white)](security/FINAL_PRODUCTION_READINESS.md)
   [![Node.js](https://img.shields.io/badge/Node.js-22.x%20LTS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
@@ -265,10 +265,10 @@ curl -X POST http://localhost:5000/api/v1/agent/confirm-action \
 CricScript AI includes a comprehensive automated test suite powered by the Node.js native test runner (`node:test` + `node:assert/strict`):
 
 ```bash
-# 1. Run all 213 automated tests across Backend & Frontend
+# 1. Run all 214 automated tests across Backend & Frontend
 npm test
 
-# 2. Run Backend tests only (147 tests: auth, model fallback, per-user isolation, validation, error classifier, PDF, MCP tools, agent loop, confirmation gate)
+# 2. Run Backend tests only (148 tests: auth, model fallback, per-user isolation, validation, error classifier, PDF, MCP tools, agent loop, confirmation gate)
 npm run test:backend
 
 # 3. Run Frontend tests only (66 tests: auth store, view gating, API normalization, Docs intent/stores, SPA routing)

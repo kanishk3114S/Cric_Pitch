@@ -103,6 +103,23 @@ function classifyGoogleDocsError(err, { status, code, lowerMsg, cleanedMsg }) {
 
   if (!isGoogle) return null;
 
+  // The API is switched off in the site owner's Google Cloud project. Google reports this
+  // as a 403, but no permission the user grants can fix it.
+  if (
+    reason === 'accessnotconfigured' ||
+    reason === 'service_disabled' ||
+    /api has not been used in project|api .*is disabled/.test(lowerMsg)
+  ) {
+    const api = /drive(\.googleapis\.com| api)/.test(lowerMsg) ? 'Google Drive API' : 'Google Docs API';
+    return {
+      statusCode: 503,
+      errorType: 'GOOGLE_DOCS_UNAVAILABLE',
+      retryable: true,
+      message: `The ${api} is switched off for this site, so nothing was saved.`,
+      actionHint: `Your Google permission is fine. The site owner needs to enable the ${api} in Google Cloud, wait a few minutes, then choose "Try again".`,
+    };
+  }
+
   if (status === 403 || reason.includes('insufficient') || reason.includes('forbidden') || lowerMsg.includes('insufficient permission') || lowerMsg.includes('permission')) {
     return {
       statusCode: 403,
