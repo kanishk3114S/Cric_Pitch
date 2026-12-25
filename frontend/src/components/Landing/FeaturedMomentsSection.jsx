@@ -20,7 +20,7 @@ export default function FeaturedMomentsSection({ onSelectMoment }) {
 
   return (
     <section id="archive" aria-labelledby="archive-title" className="scroll-mt-28 max-w-7xl mx-auto px-4 sm:px-6 pb-20 sm:pb-28">
-      <h2 id="archive-title" className="font-cricket-title text-[clamp(2.4rem,6vw,4.5rem)] leading-none">Start from the archive</h2>
+      <h2 id="archive-title" className="font-cricket-title text-[clamp(2.4rem,6vw*var(--ui-scale),4.5rem)] leading-none">Start from the archive</h2>
       <p className="mt-3 max-w-xl text-base sm:text-lg leading-relaxed text-theme-secondary">Open a moment to see its brief. One click and it is ready to research.</p>
 
       <ul className="mt-10 flex flex-col lg:flex-row gap-3 lg:h-[34rem]">

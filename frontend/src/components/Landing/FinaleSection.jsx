@@ -24,7 +24,7 @@ export default function FinaleSection({ isAuthenticated, onLaunch }) {
       <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black via-black/75 via-45% to-transparent" />
       <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-64 pb-16 sm:pb-20 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
         <div>
-          <h2 id="finale-title" className="font-cricket-title text-[clamp(3rem,9vw,7.5rem)] leading-[0.88]">Lights are on.<br />Your over.</h2>
+          <h2 id="finale-title" className="font-cricket-title text-[clamp(3rem,9vw*var(--ui-scale),7.5rem)] leading-[0.88]">Lights are on.<br />Your over.</h2>
           <p className="mt-4 max-w-lg text-lg text-white/90">Bring a match you can’t stop thinking about. Leave with a script you can record tonight.</p>
         </div>
         <Magnetic>

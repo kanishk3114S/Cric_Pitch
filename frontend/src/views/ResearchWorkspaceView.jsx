@@ -103,7 +103,7 @@ export default function ResearchWorkspaceView({ onBack, onNavigateLegal, onSigne
 
           {isEmpty && (
             <section aria-labelledby="research-start">
-              <h1 id="research-start" className="font-cricket-title text-[clamp(2.4rem,6vw,4rem)] leading-[0.95]">Pick a match worth retelling</h1>
+              <h1 id="research-start" className="font-cricket-title text-[clamp(2.4rem,6vw*var(--ui-scale),4rem)] leading-[0.95]">Pick a match worth retelling</h1>
               <p className="mt-2 mb-6 text-base leading-relaxed text-theme-secondary">Choose one of these to fill in the brief, or type your own topic.</p>
               <PresetGrid presets={RESEARCH_PRESETS} activeTopic={draft.topic} onSelect={applyPreset} accent="emerald" label="Suggested matches" />
             </section>

@@ -27,7 +27,7 @@ export default function PhilosophySection() {
         <MatteImage src="/images/cricket/stadium-modi.jpg" position="50% 60%" fade={['left']} className="left-[45%] hidden lg:block" />
       </motion.div>
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-32">
-        <h2 id="method-title" className="font-cricket-title text-[clamp(2.4rem,6vw,4.5rem)] leading-none max-w-2xl">From archive to microphone</h2>
+        <h2 id="method-title" className="font-cricket-title text-[clamp(2.4rem,6vw*var(--ui-scale),4.5rem)] leading-none max-w-2xl">From archive to microphone</h2>
         <ol ref={list} className="relative mt-14 max-w-xl space-y-14">
           <span aria-hidden="true" className="absolute left-[1.4rem] top-3 bottom-3 w-0.5 bg-theme-medium" />
           <motion.span aria-hidden="true" style={{ scaleY }} className="absolute left-[1.4rem] top-3 bottom-3 w-0.5 origin-top bg-brand" />

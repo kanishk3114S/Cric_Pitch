@@ -11,7 +11,7 @@ const DESTINATIONS = { hub: 'the studio', research: 'the Research Desk', script:
 
 const POINTS = [
   { icon: UserRound, text: 'Your name, email and photo identify you. We never see your Google password.' },
-  { icon: FileText, text: 'Google asks for Docs and Drive access so scripts can be saved to your own files. You can untick it and add it later.' },
+  { icon: FileText, text: 'CricScript can only open the Google Docs it creates for you, nothing else in your Drive. You can untick this and add it later.' },
   { icon: ShieldCheck, text: 'Every change to a Google Doc is previewed and waits for your approval.' },
 ];
 

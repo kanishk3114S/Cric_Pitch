@@ -19,8 +19,10 @@ const DELIVERIES = [
 /** Resting place of the ball: beside the headline on wide screens, above it on phones. */
 function ballLayout(w, h) {
   if (w >= 1024) {
-    const r = Math.min(h * 0.27, w * 0.15);
-    return { r, cx: w - Math.max((w - 1280) / 2, 24) - r * 1.08, cy: r + h * 0.07 };
+    // Follow the interface scale (index.css) so the ball stays in proportion with the headline.
+    const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+    const r = Math.min(h * 0.27, w * 0.15) * scale;
+    return { r, cx: w - Math.max((w - 1280 * scale) / 2, 24) - r * 1.08, cy: r + h * (scale < 1 ? 0.1 : 0.07) };
   }
   const r = Math.min(w * 0.21, h * 0.13);
   return { r, cx: w - r * 1.12, cy: r + 10 };
@@ -91,7 +93,7 @@ export default function HeroSection({ isAuthenticated, onLaunch }) {
       <div ref={hostRef} aria-hidden="true" className={`absolute inset-0 pointer-events-none transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`} />
 
       <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6 pt-40 lg:pt-28 pb-12 sm:pb-16 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-        <h1 id="hero-title" className="font-cricket-title leading-[0.88] text-[clamp(3.4rem,min(10vw,17svh),8.5rem)] text-theme-primary">
+        <h1 id="hero-title" className="font-cricket-title leading-[0.88] text-[clamp(3.4rem,min(10vw*var(--ui-scale),17svh*var(--ui-scale)),8.5rem)] text-theme-primary">
           {LINES.map((line, i) => (
             <span key={line} className={`block overflow-hidden pt-[0.06em] -mt-[0.06em] ${i === 1 ? 'text-ink-red' : ''}`}>
               <motion.span

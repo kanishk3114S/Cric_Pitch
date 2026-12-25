@@ -35,6 +35,24 @@
   --shadow-theme-card: var(--card-shadow);
   --shadow-theme-popover: var(--popover-shadow);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Small text stays readable when the desktop scale below shrinks everything else */
+  --text-xs: max(0.75rem, 11px);
+  --text-sm: max(0.875rem, 12px);
+}
+
+/* ── Interface scale ──
+   Sizes are in rem, so the root font size scales the whole interface, like browser zoom.
+   Viewport-based headings multiply by --ui-scale to follow it. Phones and touch tablets
+   keep full size for readable text and comfortable tap targets. */
+:root {
+  --ui-scale: 1;
+}
+@media (min-width: 64rem) and (pointer: fine) {
+  :root {
+    --ui-scale: 0.8;
+    font-size: 80%;
+  }
 }
 
 /* ── Dark Theme Defaults (Cinematic Dark Charcoal, Crimson Red Accent, White Type) ── */

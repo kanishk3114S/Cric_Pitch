@@ -180,7 +180,7 @@ export default function Teleprompter({ script }) {
           {SPEEDS.map((s) => (
             <label key={s.wpm} title={`${s.wpm} words a minute`} className="relative cursor-pointer">
               <input type="radio" name="prompter-speed" value={s.wpm} checked={wpm === s.wpm} onChange={() => setWpm(s.wpm)} className="peer absolute inset-0 opacity-0 cursor-pointer" />
-              <span className="flex items-center h-10 px-3 rounded-[10px] text-sm font-semibold text-theme-muted transition-colors peer-checked:bg-amber-500 peer-checked:text-black peer-focus-visible:outline-3 peer-focus-visible:outline-ink-docs">
+              <span className="flex items-center h-10 px-3 rounded-[0.625rem] text-sm font-semibold text-theme-muted transition-colors peer-checked:bg-amber-500 peer-checked:text-black peer-focus-visible:outline-3 peer-focus-visible:outline-ink-docs">
                 {s.label}
               </span>
             </label>

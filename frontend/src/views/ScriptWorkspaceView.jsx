@@ -87,7 +87,7 @@ export default function ScriptWorkspaceView({ onBack, onNavigateLegal, onSignedO
 
           {isEmpty && (
             <section aria-labelledby="script-start">
-              <h1 id="script-start" className="font-cricket-title text-[clamp(2.4rem,6vw,4rem)] leading-[0.95]">Which moment are we telling?</h1>
+              <h1 id="script-start" className="font-cricket-title text-[clamp(2.4rem,6vw*var(--ui-scale),4rem)] leading-[0.95]">Which moment are we telling?</h1>
               <p className="mt-2 mb-6 text-base leading-relaxed text-theme-secondary">Choose one of these to fill in the brief, or tell your own story.</p>
               <PresetGrid presets={SCRIPT_PRESETS} activeTopic={draft.topic} onSelect={applyPreset} accent="amber" label="Suggested stories" />
             </section>

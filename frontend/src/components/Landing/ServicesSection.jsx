@@ -6,7 +6,7 @@ import { ENGINES } from '../../data/engines';
 export default function ServicesSection({ onSelectEngine }) {
   return (
     <section id="engines" aria-labelledby="engines-title" className="scroll-mt-16 max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
-      <h2 id="engines-title" className="font-cricket-title text-[clamp(2.4rem,6vw,4.5rem)] leading-none">Two engines, one story</h2>
+      <h2 id="engines-title" className="font-cricket-title text-[clamp(2.4rem,6vw*var(--ui-scale),4.5rem)] leading-none">Two engines, one story</h2>
       <div className="mt-10 grid gap-6 lg:grid-cols-2">
         {ENGINES.map((engine, i) => (
           <motion.div

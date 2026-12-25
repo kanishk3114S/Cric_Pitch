@@ -17,7 +17,7 @@ export default function AboutSection() {
   return (
     <section aria-labelledby="about-title" className="border-y border-theme-subtle bg-theme-card">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-24 sm:py-36 grid gap-10 lg:grid-cols-[2fr_1fr] lg:items-end">
-        <h2 ref={ref} id="about-title" className="font-cricket-title text-[clamp(2.6rem,7vw,6rem)] leading-[0.95] text-theme-primary text-balance">
+        <h2 ref={ref} id="about-title" className="font-cricket-title text-[clamp(2.6rem,7vw*var(--ui-scale),6rem)] leading-[0.95] text-theme-primary text-balance">
           {reduceMotion
             ? WORDS.join(' ')
             : WORDS.map((w, i) => <Word key={i} index={i} progress={scrollYProgress}>{w}</Word>)}

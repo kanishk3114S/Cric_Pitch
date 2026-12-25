@@ -52,7 +52,7 @@ const RENDERERS = {
     <ol className="relative ml-1.5 border-l-2 border-theme-medium space-y-7">
       {items.map((k, i) => (
         <li key={i} className="relative pl-6">
-          <span className="absolute -left-[7px] top-1.5 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-theme-card" aria-hidden="true" />
+          <span className="absolute -left-[0.4375rem] top-1.5 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-theme-card" aria-hidden="true" />
           <p className="text-sm font-bold text-ink-emerald">{k.timestampOrDate}</p>
           <p className="mt-0.5 font-semibold leading-relaxed text-theme-primary">{k.eventDescription}</p>
           {k.significance && <p className="mt-1 leading-relaxed text-theme-secondary">{k.significance}</p>}

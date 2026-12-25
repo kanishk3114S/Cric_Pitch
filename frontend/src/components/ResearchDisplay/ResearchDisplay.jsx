@@ -132,7 +132,7 @@ export default function ResearchDisplay() {
 
             {report.keyChronology.map((item, i) => (
               <div key={i} className="relative">
-                <div className="absolute -left-[27px] top-1.5 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-theme-card" />
+                <div className="absolute -left-[1.6875rem] top-1.5 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-theme-card" />
                 <span className="text-amber-500 font-mono text-xs font-semibold uppercase tracking-wider">
                   {item.timestampOrDate}
                 </span>

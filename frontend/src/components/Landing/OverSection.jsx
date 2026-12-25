@@ -53,7 +53,7 @@ export default function OverSection({ onWriteScript }) {
         <div aria-hidden="true" className="absolute inset-0 transition-opacity duration-700" style={{ opacity: 0.25 + (active / N) * 0.75, background: 'radial-gradient(60rem 36rem at 15% 40%, var(--accent-subtle), transparent 70%)' }} />
         <div className="relative h-full max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-10 flex flex-col">
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
-            <h2 id="over-title" className="font-cricket-title text-[clamp(2rem,5vw,4rem)] leading-none">Watch an over become a script</h2>
+            <h2 id="over-title" className="font-cricket-title text-[clamp(2rem,5vw*var(--ui-scale),4rem)] leading-none">Watch an over become a script</h2>
             <p className="text-sm sm:text-base text-theme-secondary">India v Pakistan, MCG, 23 October 2022</p>
           </div>
 
@@ -64,7 +64,7 @@ export default function OverSection({ onWriteScript }) {
                 initial={reduceMotion ? false : { opacity: 0, scale: 1.25 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                className={`origin-bottom-left font-cricket-title leading-[0.8] text-[clamp(5.5rem,min(24vw,34svh),18rem)] tabular-nums ${won ? 'text-ink-emerald' : 'text-theme-primary'}`}
+                className={`origin-bottom-left font-cricket-title leading-[0.8] text-[clamp(5.5rem,min(24vw*var(--ui-scale),34svh*var(--ui-scale)),18rem)] tabular-nums ${won ? 'text-ink-emerald' : 'text-theme-primary'}`}
               >
                 {won ? 'Won' : ball.needed}
               </motion.p>
@@ -83,7 +83,7 @@ export default function OverSection({ onWriteScript }) {
                 initial={enter}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
-                className="mt-3 text-[clamp(1.25rem,2.6vw,2.1rem)] leading-[1.25] font-bold text-theme-primary min-h-[4lh] sm:min-h-[3lh]"
+                className="mt-3 text-[clamp(1.25rem,2.6vw*var(--ui-scale),2.1rem)] leading-[1.25] font-bold text-theme-primary min-h-[4lh] sm:min-h-[3lh]"
               >
                 {ball.line}{' '}
                 <span className="whitespace-nowrap font-semibold text-ink-amber">[{ball.pause}]</span>

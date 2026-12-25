@@ -14,7 +14,7 @@ export default function EngineHubView({ onBack, onSelectEngine, onNavigateLegal,
     <div className="min-h-screen flex flex-col">
       <StudioHeader title="Studio" backLabel="Back to home" onBack={onBack} redirectTo="/hub" onSignedOut={onSignedOut} />
       <main id="main" tabIndex={-1} className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
-        <h1 className="font-cricket-title text-[clamp(2.6rem,7vw,5rem)] leading-[0.95]">
+        <h1 className="font-cricket-title text-[clamp(2.6rem,7vw*var(--ui-scale),5rem)] leading-[0.95]">
           {firstName ? `${firstName}, what are we making?` : 'What are we making?'}
         </h1>
         <p className="mt-3 max-w-2xl text-base sm:text-lg leading-relaxed text-theme-secondary">
