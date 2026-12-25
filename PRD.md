@@ -1063,7 +1063,7 @@ sequenceDiagram
 | `GOOGLE_REDIRECT_URI` | Yes | `<site origin>/api/v1/auth/google/callback`, identical to the value registered with Google |
 | `SESSION_SECRET` | Yes | At least 32 random characters. Production refuses sign-in without it. |
 | `ADMIN_EMAILS` | No | Comma-separated admin emails |
-| `GOOGLE_DRIVE_SCOPE` | No | `drive.file` limits access to files the app created. Default is full `drive`, needed to find existing docs. |
+| `GOOGLE_DRIVE_SCOPE` | No | Unset (default): `drive.file`, only docs the app created. `drive`: the whole Drive, needed to open docs made elsewhere; requires Google's restricted-scope review. |
 | `GOOGLE_DRIVE_FOLDER_ID` | No | Folder for new docs. Every creator must have access to it, so leave it empty for a multi-user deployment. |
 
 `GOOGLE_REFRESH_TOKEN` is no longer read and should be removed.
@@ -1090,7 +1090,7 @@ sequenceDiagram
 
 - Pending confirmations are held in memory. Run one backend instance, or use sticky sessions, until a shared store is justified.
 - `SameSite=Lax` cookies need the site and API on the same site. See `DEPLOYMENT.md` Section 3 before splitting them across hosts.
-- While the Google consent screen is in **Testing**, only listed test users can sign in and Google expires their refresh tokens after 7 days. Public use with the full `drive` scope needs Google's app verification.
+- While the Google consent screen is in **Testing**, only listed test users can sign in and Google expires their refresh tokens after 7 days. With the default `drive.file` scope the app can be published without a scope review.
 
 ---
 

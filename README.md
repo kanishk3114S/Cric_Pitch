@@ -10,7 +10,7 @@
   <br />
 
   [![CI Quality Gate](https://img.shields.io/badge/CI%2FCD-Passing-10b981?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-  [![Tests](https://img.shields.io/badge/Tests-212%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
+  [![Tests](https://img.shields.io/badge/Tests-213%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
   [![Google Docs MCP](https://img.shields.io/badge/Google%20Docs-MCP%20Powered-4285F4?style=for-the-badge&logo=googledocs&logoColor=white)](#-agentic-ai--google-docs-mcp-integration)
   [![Security Posture](https://img.shields.io/badge/Security-Vibe--Check%20Certified-10b981?style=for-the-badge&logo=shield&logoColor=white)](security/FINAL_PRODUCTION_READINESS.md)
   [![Node.js](https://img.shields.io/badge/Node.js-22.x%20LTS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
@@ -169,7 +169,7 @@ CricScript AI is certified against the **17 core vulnerability categories** of t
 - **Node.js:** v20.x / v22.x LTS or higher
 - **npm:** v10.x or higher
 - **Core API Keys:** Google Gemini API key ([Google AI Studio](https://aistudio.google.com/apikey)) and Tavily Search key ([Tavily](https://tavily.com)).
-- **Google Sign-In & Docs Keys (required to use the studio):** Google Cloud OAuth 2.0 credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) with `documents` + `drive` scopes enabled (see [`PRD.md` Section 9](PRD.md) for the step-by-step setup).
+- **Google Sign-In & Docs Keys (required to use the studio):** Google Cloud OAuth 2.0 credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) with the `drive.file` scope (see [`PRD.md` Section 9](PRD.md) for the step-by-step setup).
 
 ### 1. Clone & Environment Setup
 ```bash
@@ -265,10 +265,10 @@ curl -X POST http://localhost:5000/api/v1/agent/confirm-action \
 CricScript AI includes a comprehensive automated test suite powered by the Node.js native test runner (`node:test` + `node:assert/strict`):
 
 ```bash
-# 1. Run all 212 automated tests across Backend & Frontend
+# 1. Run all 213 automated tests across Backend & Frontend
 npm test
 
-# 2. Run Backend tests only (146 tests: auth, model fallback, per-user isolation, validation, error classifier, PDF, MCP tools, agent loop, confirmation gate)
+# 2. Run Backend tests only (147 tests: auth, model fallback, per-user isolation, validation, error classifier, PDF, MCP tools, agent loop, confirmation gate)
 npm run test:backend
 
 # 3. Run Frontend tests only (66 tests: auth store, view gating, API normalization, Docs intent/stores, SPA routing)

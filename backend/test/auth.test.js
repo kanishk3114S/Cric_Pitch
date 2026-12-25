@@ -137,15 +137,19 @@ describe('OAuth helpers', () => {
     }
   });
 
-  it('needs both the Docs scope and a Drive scope', () => {
+  it('asks only for its own files unless full Drive is switched on', () => {
+    assert.deepEqual(googleAuth.requestedScopes(), ['openid', 'email', 'profile', DRIVE_FILE_SCOPE]);
+    process.env.GOOGLE_DRIVE_SCOPE = 'drive';
+    assert.deepEqual(googleAuth.requestedScopes(), ['openid', 'email', 'profile', DOCS_SCOPE, DRIVE_SCOPE]);
+  });
+
+  it('accepts app-only access, or Docs together with full Drive', () => {
+    assert.equal(googleAuth.grantsDocsAccess(`openid ${DRIVE_FILE_SCOPE}`), true);
     assert.equal(googleAuth.grantsDocsAccess(`openid ${DOCS_SCOPE} ${DRIVE_SCOPE}`), true);
     assert.equal(googleAuth.grantsDocsAccess(`${DOCS_SCOPE} ${DRIVE_FILE_SCOPE}`), true);
     assert.equal(googleAuth.grantsDocsAccess(`openid ${DOCS_SCOPE}`), false);
     assert.equal(googleAuth.grantsDocsAccess(`openid ${DRIVE_SCOPE}`), false);
     assert.equal(googleAuth.grantsDocsAccess(undefined), false);
-    process.env.GOOGLE_DRIVE_SCOPE = 'drive.file';
-    assert.ok(googleAuth.requestedScopes().includes(DRIVE_FILE_SCOPE));
-    assert.ok(!googleAuth.requestedScopes().includes(DRIVE_SCOPE));
   });
 });
 
@@ -268,7 +272,7 @@ describe('Auth routes over HTTP', () => {
     return { res, url, tx, state: url.searchParams.get('state'), cookie: `${OAUTH_TX_COOKIE}=${tx.value}` };
   }
 
-  function mockGoogle({ claims = {}, scope = `openid ${DOCS_SCOPE} ${DRIVE_SCOPE}`, verifyError = null } = {}) {
+  function mockGoogle({ claims = {}, scope = `openid ${DRIVE_FILE_SCOPE}`, verifyError = null } = {}) {
     const calls = { getToken: [], verify: [] };
     __setOAuthClientFactoryForTests(() => ({
       async getToken(opts) {
@@ -300,9 +304,9 @@ describe('Auth routes over HTTP', () => {
     assert.equal(q.get('code_challenge_method'), 'S256');
     assert.equal(q.get('access_type'), 'offline');
     assert.equal(q.get('prompt'), 'consent');
-    assert.equal(q.get('include_granted_scopes'), 'true');
+    assert.equal(q.get('include_granted_scopes'), 'false');
     assert.equal(q.get('redirect_uri'), process.env.GOOGLE_REDIRECT_URI);
-    for (const s of ['openid', 'email', 'profile', DOCS_SCOPE, DRIVE_SCOPE]) assert.ok(q.get('scope').split(' ').includes(s));
+    assert.deepEqual(q.get('scope').split(' '), ['openid', 'email', 'profile', DRIVE_FILE_SCOPE]);
     const opened = unseal(tx.value, OAUTH_TX_COOKIE);
     assert.equal(opened.state, state);
     assert.equal(opened.redirectTo, '/script');

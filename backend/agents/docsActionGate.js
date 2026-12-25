@@ -137,7 +137,7 @@ async function buildActionPreview(toolName, args, readDoc) {
     doc = await readDoc(args.documentId);
   } catch (err) {
     if (notFound(err)) {
-      return { skip: `Skipped ${operationType} on document ${args.documentId}: it was not found or you no longer have access.` };
+      return { skip: `Skipped ${operationType} on document ${args.documentId}: it was not found, or CricScript did not create it and cannot open it.` };
     }
     // Keep the action; the user can still decide, but warn that the preview is partial.
     readWarning = `Could not load the current document to build a full preview (${String(err?.message || err).slice(0, 160)}).`;

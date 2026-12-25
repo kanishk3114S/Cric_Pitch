@@ -29,16 +29,22 @@ export function getRedirectUri() {
   return `${external || `http://localhost:${process.env.PORT || 5000}`}${CALLBACK_PATH}`;
 }
 
-/** GOOGLE_DRIVE_SCOPE=drive.file limits the app to docs it created. Default: full drive. */
+/**
+ * By default the app sees only the docs it created (drive.file, which the Docs API also
+ * accepts), so it can be public without Google's restricted-scope review.
+ * GOOGLE_DRIVE_SCOPE=drive opts into the creator's whole Drive.
+ */
+export const hasLimitedDriveAccess = () => getSanitizedKey('GOOGLE_DRIVE_SCOPE') !== 'drive';
+
 export function requestedScopes() {
-  const driveScope = getSanitizedKey('GOOGLE_DRIVE_SCOPE') === 'drive.file' ? DRIVE_FILE_SCOPE : DRIVE_SCOPE;
-  return ['openid', 'email', 'profile', DOCS_SCOPE, driveScope];
+  const docsScopes = hasLimitedDriveAccess() ? [DRIVE_FILE_SCOPE] : [DOCS_SCOPE, DRIVE_SCOPE];
+  return ['openid', 'email', 'profile', ...docsScopes];
 }
 
 /** Google lets people untick individual scopes, so trust only what was granted. */
 export function grantsDocsAccess(scopeString) {
   const granted = new Set(String(scopeString || '').split(/\s+/));
-  return granted.has(DOCS_SCOPE) && (granted.has(DRIVE_SCOPE) || granted.has(DRIVE_FILE_SCOPE));
+  return granted.has(DRIVE_FILE_SCOPE) || (granted.has(DOCS_SCOPE) && granted.has(DRIVE_SCOPE));
 }
 
 const defaultClientFactory = () =>
@@ -61,7 +67,8 @@ export function buildAuthorizationUrl({ state, codeChallenge, connectDocs = fals
   return clientFactory().generateAuthUrl({
     access_type: 'offline',
     prompt: connectDocs ? 'select_account consent' : 'consent',
-    include_granted_scopes: true,
+    // Never carry over a wider grant from an earlier sign-in.
+    include_granted_scopes: false,
     scope: requestedScopes(),
     state,
     code_challenge: codeChallenge,

@@ -7,8 +7,8 @@ import { FIELD, LABEL } from '../../utils/formStyles';
 // Plain-language Google Docs instructions appended to the angles box by the hint pills.
 const DOCS_HINTS = [
   { label: 'Save to a new doc', text: 'Save the final dossier to a new Google Doc' },
-  { label: 'Update an existing doc', text: 'Append the new findings to my existing Google Doc on this topic' },
-  { label: 'Read my notes first', text: 'Read my research notes from Google Docs first' },
+  { label: 'Add to a saved doc', text: 'Append the new findings to my existing CricScript Google Doc on this topic' },
+  { label: 'Read a saved dossier', text: 'Read my CricScript research from Google Docs first' },
 ];
 
 const splitLines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);

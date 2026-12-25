@@ -3,6 +3,7 @@
 // agentic loop. Read tools execute through MCP; mutating tools are flagged so the
 // loop queues them for the confirmation gate instead of executing them.
 
+import { hasLimitedDriveAccess } from '../services/googleAuth.service.js';
 import {
   isGoogleDocsConfigured,
   getDocsFunctionDeclarations,
@@ -44,6 +45,9 @@ const describeDocsCall = (name, args) => {
   }
 };
 
+const LIMITED_ACCESS_NOTE =
+  'Only docs that CricScript created are visible. If the creator refers to a doc that is not listed, say CricScript can only open docs it created and suggest pasting the text into the brief.';
+
 /**
  * @param {object} params
  * @param {string} params.outputLabel - 'research dossier' | 'script'
@@ -79,8 +83,11 @@ export async function buildDocsAgentTools({ outputLabel, docsAuth = null }) {
   }
 
   const tools = {};
-  for (const declaration of declarations) {
-    const name = declaration.name;
+  for (const base of declarations) {
+    const name = base.name;
+    const declaration = name === 'gdocs_list_docs' && hasLimitedDriveAccess()
+      ? { ...base, description: `${base.description} ${LIMITED_ACCESS_NOTE}` }
+      : base;
     const mutating = isMutatingDocsTool(name);
     tools[name] = {
       declaration,

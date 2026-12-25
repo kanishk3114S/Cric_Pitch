@@ -37,7 +37,7 @@ const ACCESS_ERRORS = {
   AUTH_EXPIRED: { statusCode: 401, actionHint: 'Sign in with Google again to continue. Your prompt is kept.' },
   AUTH_NOT_CONFIGURED: { statusCode: 503, actionHint: 'The site owner needs to finish setting up Google sign-in (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and a SESSION_SECRET of 32+ characters).' },
   FORBIDDEN: { statusCode: 403, actionHint: 'Sign in with an account that has access, or ask an administrator.' },
-  GOOGLE_DOCS_AUTH_REQUIRED: { statusCode: 403, actionHint: 'Choose "Grant Docs Access" and allow both Google Docs and Google Drive. Your prompt is kept.' },
+  GOOGLE_DOCS_AUTH_REQUIRED: { statusCode: 403, actionHint: 'Choose "Grant Docs Access" and tick the Google Drive box on Google’s screen. Your prompt is kept.' },
   GOOGLE_AUTH_UNAVAILABLE: { statusCode: 503, retryable: true, actionHint: 'Google did not respond in time. Nothing was changed; try again in a moment.' },
   CONFIRMATION_FORBIDDEN: { statusCode: 403, actionHint: 'Sign in with the Google account that requested this change to approve or skip it.' },
   CSRF_REJECTED: { statusCode: 403, actionHint: 'Reload CricPitch and try again from the app itself.' },
@@ -109,7 +109,7 @@ function classifyGoogleDocsError(err, { status, code, lowerMsg, cleanedMsg }) {
       errorType: 'GOOGLE_PERMISSION_DENIED',
       retryable: false,
       message: cleanedMsg || 'Google denied access to this document.',
-      actionHint: 'Make sure the Google account you signed in with can edit this doc, or choose "Grant Docs Access" again and allow both Docs and Drive.',
+      actionHint: 'Make sure the Google account you signed in with can edit this doc, or choose "Grant Docs Access" again and tick the Google Drive box.',
     };
   }
 
@@ -119,7 +119,7 @@ function classifyGoogleDocsError(err, { status, code, lowerMsg, cleanedMsg }) {
       errorType: 'GOOGLE_DOC_NOT_FOUND',
       retryable: false,
       message: cleanedMsg || 'The Google Doc could not be found.',
-      actionHint: 'Check the document title in your prompt; the doc may have been renamed, trashed, or shared from another account.',
+      actionHint: 'CricScript can only open docs it created with this Google account. The doc may also have been trashed.',
     };
   }
 

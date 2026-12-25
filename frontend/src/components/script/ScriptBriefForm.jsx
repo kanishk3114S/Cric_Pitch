@@ -11,8 +11,8 @@ export const MAX_KEY_POINTS = 10;
 // Plain-language Google Docs instructions added as key points by the hint pills.
 const DOCS_HINTS = [
   { label: 'Save to a new doc', text: 'Save the final script to a new Google Doc' },
-  { label: 'Update an existing doc', text: 'Append this script to my existing Google Doc on this topic' },
-  { label: 'Use my research notes', text: 'Use my research notes from Google Docs' },
+  { label: 'Add to a saved doc', text: 'Append this script to my existing CricScript Google Doc on this topic' },
+  { label: 'Use a saved dossier', text: 'Use my CricScript research from Google Docs' },
 ];
 
 export default function ScriptBriefForm({ onSubmit, isLoading, elapsedSeconds, dossierTopic, onImportDossier }) {

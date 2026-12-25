@@ -65,7 +65,7 @@ In the Render dashboard under **Environment**, set your API credentials:
 | `GOOGLE_REDIRECT_URI` | **Yes** | `https://<your-render-host>/api/v1/auth/google/callback` |
 | `SESSION_SECRET` | **Yes** | At least 32 random characters. Changing it signs everyone out. |
 | `ADMIN_EMAILS` | Optional | Comma-separated emails that get the admin role. |
-| `GOOGLE_DRIVE_SCOPE` | Optional | `drive.file` limits the app to files it created. |
+| `GOOGLE_DRIVE_SCOPE` | Optional | Leave unset: the app reaches only docs it created. `drive` asks for the whole Drive and needs Google's review. |
 | `GOOGLE_DRIVE_FOLDER_ID` | Optional | Leave empty when several people use the app. |
 
 Remove `GOOGLE_REFRESH_TOKEN` if it is still set. It is no longer used.
@@ -76,12 +76,12 @@ Remove `GOOGLE_REFRESH_TOKEN` if it is still set. It is no longer used.
 
 In [Google Cloud Console](https://console.cloud.google.com/):
 1. **APIs & Services → Library:** enable **Google Docs API** and **Google Drive API**.
-2. **OAuth consent screen:** add the scopes `documents` and `drive` (or `drive.file`). While the status is *Testing*, add each person's Gmail address under **Test users**. Testing-mode refresh tokens expire after 7 days.
+2. **OAuth consent screen:** under **Data Access**, list only `openid`, `email`, `profile` and `drive.file`; remove `documents` and `drive` if present. Then choose **Publish app** under **Audience** so anyone can sign in. While the status is *Testing*, only listed test users can, and their refresh tokens expire after 7 days.
 3. **Credentials → your OAuth client → Authorized redirect URIs:** add both, exactly:
    - `http://localhost:5173/api/v1/auth/google/callback`
    - `https://<your-render-host>/api/v1/auth/google/callback`
 
-Public use with the full `drive` scope needs Google's app verification.
+These scopes are non-sensitive, so no scope review is needed. Setting `GOOGLE_DRIVE_SCOPE=drive` changes that.
 
 ---
 

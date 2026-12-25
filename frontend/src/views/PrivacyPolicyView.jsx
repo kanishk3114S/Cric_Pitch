@@ -73,7 +73,7 @@ export default function PrivacyPolicyView({ onBack }) {
               <p>When you sign in, Google sends our server:</p>
               <ul className="list-disc pl-5 space-y-1">
                 <li>Your name, email address, profile photo and Google account ID, used to show who is signed in and to keep your approvals separate from other people’s.</li>
-                <li>If you allow it, access tokens for Google Docs and Google Drive, used only to carry out the document steps you ask for. Every change to a document waits for your approval.</li>
+                <li>If you allow it, an access token that reaches only the Google Docs CricScript AI created for you, used only to carry out the document steps you ask for. We cannot see anything else in your Drive. Every change to a document waits for your approval.</li>
               </ul>
               <p>These are encrypted into your session cookie. They are not saved in a database, shown to the AI model, or written to our logs. We never receive your Google password or payment details.</p>
             </div>
