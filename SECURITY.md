@@ -5,10 +5,13 @@
 
 ## 1. Architectural Security Posture
 
-CricScript AI adheres to a strict **zero-identity, anonymous, and stateless architecture**:
-- **No User Registration or Accounts:** Users never provide passwords, usernames, phone numbers, or credit card details.
-- **Zero Session Infrastructure:** The backend does not maintain JWTs, bearer sessions, cookies, Redis stores, or session databases.
-- **Stateless Horizontal Scalability:** Any request can be serviced by any backend container instance without state dependency.
+CricScript AI uses **stateless Google sign-in with no user database**:
+- **No Passwords:** Creators sign in with Google (OAuth 2.0 with `state` and PKCE). CricScript never receives a password or payment details.
+- **Encrypted Session Cookie:** Identity and Google tokens are sealed with AES-256-GCM in one `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookie. `GET /auth/me` never returns tokens.
+- **Per-User Isolation:** Every Google Docs call uses the signed-in user's own token. Pending confirmations are bound to the account that created them.
+- **CSRF & CORS:** State-changing requests need an allowed origin and a custom header. Credentials are never combined with a wildcard origin.
+- **No Server-Side Revocation:** Without a session store, a copied cookie stays valid until it expires (7 days at most), Google access is revoked, or `SESSION_SECRET` is rotated.
+- **Scaling:** Sessions work on any instance. Pending Google Docs confirmations are held in memory, so run one instance or use sticky sessions.
 - **Data Minimization:** Queries and generated scripts are processed in memory and streamed directly back to the client browser. No historical user interaction logs or prompt contents are stored in a persistent database.
 
 ---
@@ -35,8 +38,8 @@ CricScript AI adheres to a strict **zero-identity, anonymous, and stateless arch
 ### 2.3 Public API Abuse & DoS Protection
 - **Tiered Rate Limiting:** Applied via [`rateLimiter.js`](file:///backend/middleware/rateLimiter.js):
   - Global API: 120 requests / 15 minutes per IP.
-  - AI Generation: 15 generations / 15 minutes per IP.
-  - PDF Export: 30 downloads / 15 minutes per IP.
+  - AI Generation: 15 generations / 15 minutes per account.
+  - PDF Export: 30 downloads / 15 minutes per account.
 - **Response Headers:** `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` are returned on all API requests.
 
 ### 2.4 CORS & Transport Security

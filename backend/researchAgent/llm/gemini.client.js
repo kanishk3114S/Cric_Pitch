@@ -4,6 +4,7 @@
 
 import { GoogleGenAI } from '@google/genai';
 import { getSanitizedKey } from '../../utils/env.js';
+import { GEMINI_OUTPUT_CONFIG, modelsWithinBudget } from '../../utils/geminiModels.js';
 
 /**
  * Sends a prompt to Gemini and asks for a strict JSON response.
@@ -23,20 +24,9 @@ export const callGemini = async (systemPrompt, userMessage) => {
 
   const ai = new GoogleGenAI({ apiKey });
 
-  const candidateModels = [
-    'gemini-flash-lite-latest',
-    'gemini-3.5-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-    'gemini-1.5-pro',
-    'gemini-3.8-flash',
-    'gemini-flash-latest',
-  ];
-
   let lastError = null;
 
-  for (const model of candidateModels) {
+  for (const model of modelsWithinBudget()) {
     try {
       console.log(`🧠 [Gemini Research] Dispatching synthesis to model: ${model}...`);
 
@@ -46,7 +36,7 @@ export const callGemini = async (systemPrompt, userMessage) => {
         config: {
           systemInstruction: systemPrompt,
           responseMimeType: 'application/json',
-          maxOutputTokens: 8192, // Generous limit prevents premature JSON truncation
+          ...GEMINI_OUTPUT_CONFIG,
           temperature: 0.2,      // Low temperature for crisp, factual consistency
         },
       });

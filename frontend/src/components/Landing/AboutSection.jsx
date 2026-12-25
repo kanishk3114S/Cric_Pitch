@@ -1,43 +1,22 @@
-import { useRef } from 'react';
-import { motion, useInView } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 export default function AboutSection() {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
-
   return (
-    <section
-      ref={ref}
-      id="about"
-      className="relative bg-theme-app pt-32 md:pt-44 pb-10 md:pb-14 px-6 overflow-hidden transition-colors"
-    >
-      <div className="max-w-5xl mx-auto text-center relative z-10">
-        
-        {/* Label */}
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6 }}
-          className="text-theme-muted text-sm tracking-widest uppercase font-semibold mb-6"
-        >
-          The Directorial Standard
-        </motion.p>
-
-        {/* Heading */}
+    <section aria-labelledby="about-title" className="border-y border-theme-subtle bg-theme-card">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28 grid gap-10 lg:grid-cols-[2fr_1fr] lg:items-end">
         <motion.h2
-          initial={{ opacity: 0, y: 40 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.8, delay: 0.1 }}
-          className="text-4xl md:text-6xl lg:text-7xl text-theme-primary leading-[1.15] tracking-tight font-display"
+          id="about-title"
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-80px' }}
+          transition={{ duration: 0.45 }}
+          className="font-cricket-title text-[clamp(2.4rem,6vw,5rem)] leading-[0.95] text-theme-primary text-balance"
         >
-          Pioneering the narrative{' '}
-          <span className="font-serif italic text-theme-secondary">for</span>
-          <br className="hidden md:inline" />{' '}
-          <span className="font-serif italic text-theme-secondary">
-            minds that then direct, captivate, and immortalize.
-          </span>
+          A scorecard tells you who won. A script makes people feel the over it turned.
         </motion.h2>
-
+        <p className="text-base sm:text-lg leading-relaxed text-theme-secondary">
+          Two engines share one job. The first gathers facts and keeps the source beside each one. The second turns them into three acts, under 1,000 words, with every breath marked for the mic.
+        </p>
       </div>
     </section>
   );

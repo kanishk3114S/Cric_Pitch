@@ -10,7 +10,7 @@
   <br />
 
   [![CI Quality Gate](https://img.shields.io/badge/CI%2FCD-Passing-10b981?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-  [![Tests](https://img.shields.io/badge/Tests-133%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
+  [![Tests](https://img.shields.io/badge/Tests-210%20Passed-10b981?style=for-the-badge&logo=nodedotjs&logoColor=white)](#-quality-assurance--automated-testing)
   [![Google Docs MCP](https://img.shields.io/badge/Google%20Docs-MCP%20Powered-4285F4?style=for-the-badge&logo=googledocs&logoColor=white)](#-agentic-ai--google-docs-mcp-integration)
   [![Security Posture](https://img.shields.io/badge/Security-Vibe--Check%20Certified-10b981?style=for-the-badge&logo=shield&logoColor=white)](security/FINAL_PRODUCTION_READINESS.md)
   [![Node.js](https://img.shields.io/badge/Node.js-22.x%20LTS-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
@@ -41,7 +41,7 @@ Creating viral, high-retention cricket documentaries requires two pillars that g
 | **Google Docs Sync** | Manual copy-paste | **Native Google Docs + Drive MCP with Approval Modal** |
 | **Retention Budget** | Uncontrolled word length | **Strict Discipline Under 1,000 Words (~7 mins)** |
 | **Export Formats** | Plain unformatted markdown | **Executive Print PDF + Live Teleprompter + Google Docs** |
-| **Privacy & Auth** | Forced accounts, telemetry & data logging | **Stateless Studio • Zero Tracking Cookies** |
+| **Privacy & Auth** | Forced accounts, telemetry & data logging | **Google sign-in • No user database • No tracking cookies** |
 
 ---
 
@@ -117,7 +117,7 @@ CricScript AI integrates a custom **Model Context Protocol (MCP)** server ([`goo
 | `gdocs_delete_doc` | Drive API v3 (`files.update`) | Move a Google Doc to **Drive Trash** (30-day recovery safety net) | **Yes — Red Warning** |
 
 > [!TIP]
-> **Graceful Degradation:** If Google OAuth credentials are not configured on a server, all non-Docs research and script workflows continue working normally, and Docs prompts gracefully generate locally with an informative notice.
+> **Graceful Degradation:** Signing in with Google is required to use the studio. A creator who declines Docs access can still research and write; prompts that ask for Google Docs offer a **Grant Docs Access** button and keep the brief.
 
 ---
 
@@ -145,18 +145,18 @@ Designed with a modern sports-technology aesthetic inspired by floodlit internat
 
 CricScript AI is certified against the **17 core vulnerability categories** of the [Vibe-Check AI Application Security Standard](security/reports/SECURITY_REPORT.md) and OWASP Top 10 guidelines:
 
-- **100% Stateless & Anonymous:** No user accounts, registration, passwords, email capture, or database records containing personal identities.
-- **Isolated MCP Child Process:** [`mcpClient.js`](backend/mcp/mcpClient.js) spawns the Google Docs MCP stdio server with **only** `GOOGLE_*` environment variables — `GEMINI_API_KEY`, `TAVILY_API_KEY`, and `PINECONE_API_KEY` are never passed into the MCP subprocess.
+- **Stateless Google Sign-In:** No passwords and no user database. The session is one AES-256-GCM encrypted `HttpOnly` cookie, and each creator's Google token acts only on their own Docs.
+- **Isolated MCP Child Process:** [`mcpClient.js`](backend/mcp/mcpClient.js) spawns the Google Docs MCP stdio server with **no secrets** in its environment. The signed-in user's access token travels with each call in protocol metadata, never in tool arguments, prompts or logs.
 - **Single-Use Confirmation Tokens & Safe Deletes:** Pending Google Docs writes/deletes use 192-bit random single-use tokens (`15 min` TTL, atomic `takePendingActions` consumption), and document deletion moves files to **Drive Trash** rather than permanently destroying them.
-- **Zero Tracking Cookies:** **0 HTTP session cookies**, **0 advertising pixels**, and **0 tracking cookies**.
+- **No Tracking:** Only the sign-in cookies are set. No analytics or advertising cookies.
 - **OWASP Hardened Input Boundaries:**
   - Strict schema validation on all inputs ([`validator.js`](backend/middleware/validator.js)) + Zod validation on all MCP tool arguments ([`googleDocsTools.js`](backend/mcp/googleDocsTools.js)).
   - Recursive prototype pollution rejection (`__proto__`, `constructor`, `prototype`) and `150kb` request body caps.
 - **Tiered Public Rate Limiting:**
   - `Global API`: 120 requests / 15 minutes per IP.
-  - `AI Synthesis`: 15 generations / 15 minutes per IP.
-  - `PDF Export`: 30 compilations / 15 minutes per IP.
-  - `Docs Confirmations`: 40 approve/skip calls / 15 minutes per IP.
+  - `AI Synthesis`: 15 generations / 15 minutes per account.
+  - `PDF Export`: 30 compilations / 15 minutes per account.
+  - `Docs Confirmations`: 40 approve/skip calls / 15 minutes per account.
 - **Production Security Headers & Tight CORS:** Helmet CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, disabled `X-Powered-By`, and strict origin allowlists.
 
 > For complete threat modeling and audit details, see [`security/FINAL_PRODUCTION_READINESS.md`](security/FINAL_PRODUCTION_READINESS.md) and [`security/reports/SECURITY_REPORT.md`](security/reports/SECURITY_REPORT.md).
@@ -169,7 +169,7 @@ CricScript AI is certified against the **17 core vulnerability categories** of t
 - **Node.js:** v20.x / v22.x LTS or higher
 - **npm:** v10.x or higher
 - **Core API Keys:** Google Gemini API key ([Google AI Studio](https://aistudio.google.com/apikey)) and Tavily Search key ([Tavily](https://tavily.com)).
-- **Optional Google Docs MCP Keys:** Google Cloud OAuth 2.0 credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`) with `documents` + `drive` scopes enabled (see [`PRD.md` Section 8.5](PRD.md#85-manual-pre-flight-steps-complete-before-ai-implementation) for the step-by-step setup).
+- **Google Sign-In & Docs Keys (required to use the studio):** Google Cloud OAuth 2.0 credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) with `documents` + `drive` scopes enabled (see [`PRD.md` Section 9](PRD.md) for the step-by-step setup).
 
 ### 1. Clone & Environment Setup
 ```bash
@@ -195,7 +195,8 @@ FRONTEND_URL=http://localhost:5173
 # Optional: Google Docs & Drive MCP Integration
 # GOOGLE_CLIENT_ID=your_oauth_client_id
 # GOOGLE_CLIENT_SECRET=your_oauth_client_secret
-# GOOGLE_REFRESH_TOKEN=your_oauth_refresh_token
+# GOOGLE_REDIRECT_URI=http://localhost:5173/api/v1/auth/google/callback
+# SESSION_SECRET=at_least_32_random_characters
 # GOOGLE_DRIVE_FOLDER_ID=your_optional_drive_folder_id
 ```
 
@@ -264,13 +265,13 @@ curl -X POST http://localhost:5000/api/v1/agent/confirm-action \
 CricScript AI includes a comprehensive automated test suite powered by the Node.js native test runner (`node:test` + `node:assert/strict`):
 
 ```bash
-# 1. Run all 133 automated tests across Backend & Frontend
+# 1. Run all 210 automated tests across Backend & Frontend
 npm test
 
-# 2. Run Backend tests only (94 tests across 25 suites: validation, error classifier, PDF, MCP tools, agent loop, confirmation gate)
+# 2. Run Backend tests only (146 tests: auth, model fallback, per-user isolation, validation, error classifier, PDF, MCP tools, agent loop, confirmation gate)
 npm run test:backend
 
-# 3. Run Frontend tests only (39 tests across 13 suites: API normalization, Docs intent/stores, SPA routing)
+# 3. Run Frontend tests only (64 tests: auth store, view gating, API normalization, Docs intent/stores, SPA routing)
 npm run test:frontend
 
 # 4. Run static code analysis (Oxlint: 104 rules, 0 errors, 0 warnings)
@@ -302,10 +303,10 @@ CricScript AI is pre-configured for continuous deployment:
 ```
 
 - **Unified Single-Service on Render (Recommended):** Handled via [`render.yaml`](render.yaml) blueprint with automatic zero-downtime health checking on `/api/v1/health`, readiness checks on `/api/v1/ready` (`googleDocsMcp`), and graceful `SIGTERM` cleanup that shuts down the MCP stdio child process cleanly.
-- **Render Environment Variables for MCP:** Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (and optional `GOOGLE_DRIVE_FOLDER_ID`) in **Render Dashboard → Environment**.
+- **Render Environment Variables for MCP:** Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `SESSION_SECRET` (and optional `ADMIN_EMAILS`) in **Render Dashboard → Environment**.
 - **Frontend on Vercel:** Handled via [`vercel.json`](vercel.json) with client-side SPA routing, immutable caching (`max-age=31536000`), and production Content-Security-Policy headers.
 
-> For complete step-by-step instructions, see [`DEPLOYMENT.md`](DEPLOYMENT.md) and [`PRD.md` Section 8](PRD.md#8-phase-2-agentic-ai--google-docs-mcp-integration-blueprint).
+> For complete step-by-step instructions, see [`DEPLOYMENT.md`](DEPLOYMENT.md) and [`PRD.md` Section 9](PRD.md).
 
 ---
 

@@ -1,30 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-
-function getViewFromPath(pathname) {
-  const path = typeof pathname === 'string' ? pathname : '/';
-  const clean = path.toLowerCase().replace(/\/$/, '') || '/';
-
-  if (clean === '/' || clean === '/home') return 'landing';
-  if (clean === '/hub') return 'hub';
-  if (clean === '/research') return 'research';
-  if (clean === '/script') return 'script';
-  if (clean === '/privacy') return 'privacy';
-  if (clean === '/terms') return 'terms';
-  return '404';
-}
-
-function getPathFromView(view) {
-  switch (view) {
-    case 'landing': return '/';
-    case 'hub': return '/hub';
-    case 'research': return '/research';
-    case 'script': return '/script';
-    case 'privacy': return '/privacy';
-    case 'terms': return '/terms';
-    default: return '/';
-  }
-}
+import { getPathFromView, getViewFromPath, isProtectedView, resolveAccess } from '../src/utils/routing.js';
+import { RESEARCH_PRESETS, SCRIPT_PRESETS } from '../src/data/presets.js';
 
 describe('Frontend SPA Routing & Presets Suite', () => {
   describe('View Mapping from URL Path', () => {
@@ -67,54 +44,45 @@ describe('Frontend SPA Routing & Presets Suite', () => {
     });
   });
 
-  describe('Script Presets Integrity', () => {
-    const PRESETS = [
-      {
-        title: 'Virat Kohli 82* vs Pakistan (Melbourne 2022)',
-        points: [
-          'India 31/4 collapse against Shaheen, Naseem & Haris Rauf',
-          'Partnership with Hardik Pandya steadying the ship',
-          'The 19th over: 28 needed off 8 balls & that impossible straight six off Rauf',
-          'Chaotic 20th over off Nawaz: waist-high no-ball, free hit bye runs, Ashwin calm single',
-        ],
-      },
-      {
-        title: 'Ben Stokes 135* at Headingley (Ashes 2019)',
-        points: [
-          'England 67 all-out in first innings; trauma and booing fans',
-          '73 runs needed with only Jack Leach remaining for 10th wicket',
-          'Jack Leach cleaning his glasses between overs',
-          'Stokes exploding with switch-hits and ramp sixes against Cummins & Lyon',
-          'Nathan Lyon missed run-out drama and winning boundary through covers',
-        ],
-      },
-      {
-        title: "Carlos Brathwaite 2016 Final: 'Remember the Name'",
-        points: [
-          '19 runs needed in the final over against Ben Stokes at Eden Gardens',
-          'Marlon Samuels standing resolute at the non-striker\'s end',
-          'Four consecutive sixes: deep midwicket, long-off, long-on, deep midwicket',
-          'Ian Bishop\'s immortal commentary call: \'Carlos Brathwaite! Remember the name!\'',
-        ],
-      },
-      {
-        title: 'MS Dhoni: The 2011 World Cup Final Six',
-        points: [
-          'Sehwag & Sachin early dismissal; silent Wankhede Stadium',
-          'Gautam Gambhir\'s fighting 97 under intense Sri Lankan pressure',
-          'Dhoni promoting himself ahead of Yuvraj Singh to tackle Muralitharan',
-          'The iconic final ball helicopter stroke off Nuwan Kulasekara into the Mumbai night',
-        ],
-      },
-    ];
+  describe('Protected view gating', () => {
+    const signedOut = { isCheckingAuth: false, isAuthenticated: false };
 
-    it('verifies all 4 curated presets have valid titles and non-empty points', () => {
-      assert.strictEqual(PRESETS.length, 4);
-      PRESETS.forEach((preset) => {
-        assert.ok(preset.title.length > 5);
-        assert.ok(preset.points.length >= 3);
-        preset.points.forEach((pt) => assert.ok(pt.length > 10));
-      });
+    it('protects the studio views and leaves the rest public', () => {
+      for (const v of ['hub', 'research', 'script']) assert.equal(isProtectedView(v), true, v);
+      for (const v of ['landing', 'privacy', 'terms', '404']) assert.equal(isProtectedView(v), false, v);
+    });
+
+    it('shows the gate to signed-out visitors, never the studio', () => {
+      for (const v of ['hub', 'research', 'script']) assert.equal(resolveAccess(v, signedOut), 'gate', v);
+      assert.equal(resolveAccess('landing', signedOut), 'view');
+    });
+
+    it('waits for the session check instead of flashing the gate', () => {
+      assert.equal(resolveAccess('hub', { isCheckingAuth: true, isAuthenticated: false }), 'checking');
+      assert.equal(resolveAccess('landing', { isCheckingAuth: true, isAuthenticated: false }), 'view');
+    });
+
+    it('opens the studio once signed in', () => {
+      assert.equal(resolveAccess('script', { isCheckingAuth: false, isAuthenticated: true }), 'view');
+    });
+
+    it('does not treat object prototype keys as routes', () => {
+      assert.equal(getViewFromPath('/constructor'), '404');
+      assert.equal(getPathFromView('constructor'), '/');
+    });
+  });
+
+  describe('Presets Integrity', () => {
+    it('gives both engines 4 complete presets within the backend limits', () => {
+      for (const presets of [RESEARCH_PRESETS, SCRIPT_PRESETS]) {
+        assert.equal(presets.length, 4);
+        presets.forEach((p) => {
+          assert.ok(p.topic.length > 5 && p.label && p.hook);
+          assert.ok(p.points.length >= 3 && p.points.length <= 10);
+          p.points.forEach((pt) => assert.ok(pt.length > 10));
+          assert.match(p.image, /^\/images\/cricket\//);
+        });
+      }
     });
   });
 });

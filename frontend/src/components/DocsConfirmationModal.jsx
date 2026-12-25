@@ -14,7 +14,9 @@ import {
 import Button from './ui/Button';
 import { DocsEmblem } from './ui/GoogleDocsPoweredBadge';
 import useDocsActionStore from '../store/useDocsActionStore';
-import { confirmDocsAction } from '../services/api';
+import { confirmDocsAction, needsDocsAccess, needsSignIn } from '../services/api';
+import useAuthStore from '../store/useAuthStore';
+import GoogleSignInButton from './auth/GoogleSignInButton';
 
 // Visual + copy configuration per operation type.
 const OPERATIONS = {
@@ -22,51 +24,51 @@ const OPERATIONS = {
     title: 'Create a new Google Doc',
     icon: FilePlus2,
     tone: 'emerald',
-    approveLabel: 'Approve & Apply to Google Docs',
+    approveLabel: 'Approve and apply',
   },
   APPEND: {
     title: 'Add content to a Google Doc',
     icon: FilePen,
     tone: 'blue',
-    approveLabel: 'Approve & Apply to Google Docs',
+    approveLabel: 'Approve and apply',
   },
   UPDATE: {
     title: 'Edit a Google Doc',
     icon: FilePen,
     tone: 'blue',
-    approveLabel: 'Approve & Apply to Google Docs',
+    approveLabel: 'Approve and apply',
   },
   DELETE_CONTENT: {
     title: 'Remove content from a Google Doc',
     icon: FileMinus2,
     tone: 'red',
-    approveLabel: 'Approve Deletion in Google Docs',
+    approveLabel: 'Approve deletion',
   },
   DELETE_DOC: {
     title: 'Move a Google Doc to Trash',
     icon: Trash2,
     tone: 'red',
-    approveLabel: 'Approve & Move to Trash',
+    approveLabel: 'Approve and move to Trash',
   },
 };
 
 const TONES = {
   emerald: {
     header: 'bg-emerald-500/10 border-emerald-500/30',
-    icon: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 [.dark_&]:text-emerald-400',
-    chip: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 [.dark_&]:text-emerald-300',
+    icon: 'bg-emerald-500/15 border-emerald-500/40 text-ink-emerald',
+    chip: 'bg-emerald-500/15 border-emerald-500/30 text-ink-emerald',
     button: 'emerald',
   },
   blue: {
     header: 'bg-[#4285F4]/10 border-[#4285F4]/30',
-    icon: 'bg-[#4285F4]/15 border-[#4285F4]/40 text-[#1a56c4] [.dark_&]:text-[#8ab4f8]',
-    chip: 'bg-[#4285F4]/15 border-[#4285F4]/30 text-[#1a56c4] [.dark_&]:text-[#8ab4f8]',
+    icon: 'bg-[#4285F4]/15 border-[#4285F4]/40 text-ink-docs',
+    chip: 'bg-[#4285F4]/15 border-[#4285F4]/30 text-ink-docs',
     button: 'emerald',
   },
   red: {
     header: 'bg-red-500/10 border-red-500/30',
-    icon: 'bg-red-500/15 border-red-500/40 text-red-600 [.dark_&]:text-red-400',
-    chip: 'bg-red-500/15 border-red-500/30 text-red-700 [.dark_&]:text-red-300',
+    icon: 'bg-red-500/15 border-red-500/40 text-ink-red',
+    chip: 'bg-red-500/15 border-red-500/30 text-ink-red',
     button: 'primary',
   },
 };
@@ -75,12 +77,12 @@ function PreviewBlock({ label, text, variant, count }) {
   if (!text) return null;
   const styles =
     variant === 'remove'
-      ? 'border-red-500/30 bg-red-500/5 text-red-800 [.dark_&]:text-red-200'
-      : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-900 [.dark_&]:text-emerald-100';
+      ? 'border-red-500/30 bg-red-500/5 text-theme-primary'
+      : 'border-emerald-500/30 bg-emerald-500/5 text-theme-primary';
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-wider text-theme-muted">
-        <span className={variant === 'remove' ? 'text-red-600 [.dark_&]:text-red-400' : 'text-emerald-600 [.dark_&]:text-emerald-400'}>
+      <div className="flex items-center justify-between text-xs font-semibold text-theme-muted">
+        <span className={variant === 'remove' ? 'text-ink-red' : 'text-ink-emerald'}>
           {variant === 'remove' ? '− ' : '+ '}
           {label}
         </span>
@@ -88,7 +90,7 @@ function PreviewBlock({ label, text, variant, count }) {
       </div>
       <pre
         tabIndex={0}
-        className={`max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border px-3 py-2.5 text-[11.5px] leading-relaxed font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]/50 ${styles}`}
+        className={`max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border px-3 py-2.5 text-sm leading-relaxed font-sans ${styles}`}
       >
         {text}
       </pre>
@@ -99,8 +101,10 @@ function PreviewBlock({ label, text, variant, count }) {
 /**
  * Review dialog for Google Docs changes proposed by the agents.
  * Nothing is written to Google Docs until the user presses Approve.
+ *
+ * @param {string} redirectTo  view to return to after signing in or reconnecting Docs
  */
-export default function DocsConfirmationModal() {
+export default function DocsConfirmationModal({ redirectTo }) {
   const pending = useDocsActionStore((s) => s.pendingConfirmation);
   const status = useDocsActionStore((s) => s.status);
   const error = useDocsActionStore((s) => s.error);
@@ -109,6 +113,7 @@ export default function DocsConfirmationModal() {
   const recordResult = useDocsActionStore((s) => s.recordResult);
   const setSyncError = useDocsActionStore((s) => s.setSyncError);
   const dropPending = useDocsActionStore((s) => s.dropPending);
+  const markDocsDisconnected = useAuthStore((s) => s.markDocsDisconnected);
 
   // Result of the final approved change, shown until the user closes the dialog.
   const [syncedResult, setSyncedResult] = useState(null);
@@ -134,8 +139,12 @@ export default function DocsConfirmationModal() {
           errorType: err?.errorType || 'SERVER_ERROR',
           actionHint: err?.actionHint || null,
         };
-        if (normalized.errorType === 'CONFIRMATION_EXPIRED') {
-          // Token is gone server-side: it cannot be retried.
+        if (needsDocsAccess(normalized)) markDocsDisconnected();
+        if (!approved && needsSignIn(normalized)) {
+          // Skipping while signed out: nothing was changed, so just let go of it.
+          dropPending();
+        } else if (['CONFIRMATION_EXPIRED', 'CONFIRMATION_FORBIDDEN'].includes(normalized.errorType)) {
+          // Token is gone, or belongs to another account: it cannot be retried here.
           dropPending(normalized);
           setExpiredError(normalized);
         } else {
@@ -146,7 +155,7 @@ export default function DocsConfirmationModal() {
         inFlight.current = false;
       }
     },
-    [pending, startSyncing, recordResult, setSyncError, dropPending]
+    [pending, startSyncing, recordResult, setSyncError, dropPending, markDocsDisconnected]
   );
 
   const close = useCallback(() => {
@@ -202,6 +211,7 @@ export default function DocsConfirmationModal() {
   const position = completed.length + 1;
   const total = completed.length + (pending?.queueLength || 1);
   const OpIcon = op?.icon || FilePen;
+  const reconnect = status === 'error' && (needsSignIn(error) || needsDocsAccess(error));
 
   return (
     <AnimatePresence>
@@ -232,18 +242,18 @@ export default function DocsConfirmationModal() {
             {syncedResult && !pending && (
               <div className="p-6 sm:p-7 space-y-5">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-600 [.dark_&]:text-emerald-400 shrink-0">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-ink-emerald shrink-0">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
                   <div className="min-w-0">
-                    <h2 id="docs-confirm-title" className="text-lg font-extrabold text-theme-primary">
+                    <h2 id="docs-confirm-title" className="text-lg font-bold text-theme-primary">
                       Synced to Google Docs
                     </h2>
                     <p id="docs-confirm-summary" className="text-sm text-theme-secondary mt-0.5 break-words">
                       {syncedResult.message}
                     </p>
                     {syncedResult.warning && (
-                      <p className="mt-2 text-xs text-amber-700 [.dark_&]:text-amber-300 flex items-start gap-1.5">
+                      <p className="mt-2 text-xs text-ink-amber flex items-start gap-1.5">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
                         <span>{syncedResult.warning}</span>
                       </p>
@@ -259,7 +269,7 @@ export default function DocsConfirmationModal() {
                       href={syncedResult.docUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-xs md:text-sm font-semibold text-white bg-[#4285F4] hover:bg-[#3b78e0] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]/60"
+                      className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl text-sm font-semibold text-white bg-[#1a56c4] hover:bg-[#1f63de] transition-colors"
                     >
                       <DocsEmblem className="w-4 h-4" />
                       Open in Google Docs
@@ -274,12 +284,12 @@ export default function DocsConfirmationModal() {
             {expiredError && !pending && !syncedResult && (
               <div className="p-6 sm:p-7 space-y-5">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-600 [.dark_&]:text-amber-400 shrink-0">
+                  <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-ink-amber shrink-0">
                     <AlertTriangle className="w-6 h-6" />
                   </div>
                   <div className="min-w-0">
-                    <h2 id="docs-confirm-title" className="text-lg font-extrabold text-theme-primary">
-                      This approval has expired
+                    <h2 id="docs-confirm-title" className="text-lg font-bold text-theme-primary">
+                      {expiredError.errorType === 'CONFIRMATION_FORBIDDEN' ? 'This change belongs to another account' : 'This approval has expired'}
                     </h2>
                     <p id="docs-confirm-summary" className="text-sm text-theme-secondary mt-0.5">
                       {expiredError.message} Nothing was changed in Google Docs.
@@ -304,16 +314,16 @@ export default function DocsConfirmationModal() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${tone.chip}`}>
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${tone.chip}`}>
                           {destructive ? 'Needs careful review' : 'Approval needed'}
                         </span>
                         {total > 1 && (
-                          <span className="text-[10px] font-mono text-theme-muted">
+                          <span className="text-xs text-theme-muted">
                             Change {position} of {total}
                           </span>
                         )}
                       </div>
-                      <h2 id="docs-confirm-title" className="text-base sm:text-lg font-extrabold text-theme-primary mt-1">
+                      <h2 id="docs-confirm-title" className="text-base sm:text-lg font-bold text-theme-primary mt-1">
                         {op.title}
                       </h2>
                     </div>
@@ -322,7 +332,7 @@ export default function DocsConfirmationModal() {
                     type="button"
                     onClick={() => decide(false)}
                     disabled={isSyncing}
-                    className="p-1.5 rounded-lg text-theme-muted hover:text-theme-primary hover:bg-theme-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="w-11 h-11 -mt-1 -mr-2 shrink-0 flex items-center justify-center rounded-xl text-theme-muted hover:text-theme-primary hover:bg-theme-hover transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     aria-label="Skip this change and keep it local only"
                   >
                     <X className="w-4 h-4" />
@@ -337,7 +347,7 @@ export default function DocsConfirmationModal() {
                         {pending.targetDocTitle || 'Untitled document'}
                       </p>
                       {preview.location && (
-                        <p className="text-[11px] text-theme-muted truncate" title={preview.location}>
+                        <p className="text-xs text-theme-muted truncate" title={preview.location}>
                           {preview.location}
                         </p>
                       )}
@@ -352,7 +362,7 @@ export default function DocsConfirmationModal() {
                   </p>
 
                   {preview.warning && (
-                    <div className="flex items-start gap-2 p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-amber-800 [.dark_&]:text-amber-200">
+                    <div className="flex items-start gap-2 p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-sm text-theme-primary">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
                       <span>{preview.warning}</span>
                     </div>
@@ -371,15 +381,15 @@ export default function DocsConfirmationModal() {
                     count={preview.charCountWrite}
                   />
                   {preview.truncated && (
-                    <p className="text-[11px] text-theme-muted">Preview shortened. Approving applies the full change, not only the part shown here.</p>
+                    <p className="text-xs text-theme-muted">Preview shortened. Approving applies the full change, not only the part shown here.</p>
                   )}
 
                   {error && status === 'error' && (
-                    <div role="alert" className="flex items-start gap-2 p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-800 [.dark_&]:text-red-200">
+                    <div role="alert" className="flex items-start gap-2 p-3 rounded-xl border border-red-500/40 bg-red-500/10 text-sm text-theme-primary">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <div className="space-y-0.5">
                         <p className="font-semibold">{error.message}</p>
-                        <p className="opacity-80">
+                        <p className="text-theme-secondary">
                           {error.actionHint || 'Nothing was changed. You can try again or skip this change.'}
                         </p>
                       </div>
@@ -387,9 +397,9 @@ export default function DocsConfirmationModal() {
                   )}
                 </div>
 
-                <div className="px-5 sm:px-6 py-4 border-t border-theme-subtle bg-theme-elevated/40 space-y-2.5">
+                <div className="px-5 sm:px-6 py-4 border-t border-theme-subtle bg-theme-elevated space-y-2.5">
                   {isSyncing && (
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#1a56c4] [.dark_&]:text-[#8ab4f8]" aria-live="polite">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-ink-docs" aria-live="polite">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Syncing with Google Docs…</span>
                       <span className="flex-1 h-1 rounded-full bg-theme-sunken overflow-hidden">
@@ -404,19 +414,25 @@ export default function DocsConfirmationModal() {
                   )}
                   <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                     <Button variant="secondary" onClick={() => decide(false)} disabled={isSyncing}>
-                      Skip / Keep Local Only
+                      Skip, keep it here only
                     </Button>
-                    <Button
-                      variant={tone.button}
-                      onClick={() => decide(true)}
-                      isLoading={isSyncing}
-                      disabled={isSyncing}
-                    >
-                      {status === 'error' ? 'Try Again' : op.approveLabel}
-                    </Button>
+                    {reconnect ? (
+                      <GoogleSignInButton size="sm" connectDocs={needsDocsAccess(error)} redirectTo={redirectTo}>
+                        {needsDocsAccess(error) ? 'Grant Docs Access' : 'Continue with Google'}
+                      </GoogleSignInButton>
+                    ) : (
+                      <Button
+                        variant={tone.button}
+                        onClick={() => decide(true)}
+                        isLoading={isSyncing}
+                        disabled={isSyncing}
+                      >
+                        {status === 'error' ? 'Try again' : op.approveLabel}
+                      </Button>
+                    )}
                   </div>
                   {pending.operationType === 'DELETE_DOC' && (
-                    <p className="text-[11px] text-theme-muted sm:text-right">
+                    <p className="text-xs text-theme-muted sm:text-right">
                       Trashed docs can be restored from Google Drive Trash for 30 days.
                     </p>
                   )}

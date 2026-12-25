@@ -234,7 +234,7 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.
  * @returns {Promise<{ dossier: object|null, agent: object, pendingConfirmation: object|null }>}
  */
 export const runAgenticResearch = async (
-  { topic, preContext = [], researchLength = 500, includeMedia = false, agentPrompt = '', docsRequested = true },
+  { topic, preContext = [], researchLength = 500, includeMedia = false, agentPrompt = '', docsRequested = true, user = null, docsAuth = null },
   deps = {}
 ) => {
   const {
@@ -248,7 +248,7 @@ export const runAgenticResearch = async (
   console.log(`\n🤖 Agentic Research starting: "${topic}"`);
 
   const { topical: topicalAngles } = partitionDocsLines(preContext);
-  const docs = await docsToolsProvider({ outputLabel: 'research dossier' });
+  const docs = await docsToolsProvider({ outputLabel: 'research dossier', docsAuth });
   const tools = {
     ...buildResearchAgentTools({ registry, includeMedia }),
     ...docs.tools,
@@ -307,6 +307,8 @@ export const runAgenticResearch = async (
     defaultTitle: defaultDocTitle('research', researchTopic),
     saveGeneratedRequested: requestsGeneratedOutputSave(userTexts),
     state: { agent: 'research', topic: researchTopic, summary, trace: loop.trace, createdAt: new Date().toISOString() },
+    ownerSub: user?.sub,
+    docsAuth,
     ...(readDoc ? { readDoc } : {}),
   });
   notices.push(...gate.notices);

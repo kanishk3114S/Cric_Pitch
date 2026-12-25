@@ -17,11 +17,6 @@ const overrideEnv = !process.env.RENDER;
 dotenv.config({ path: path.resolve(__dirname, '../.env'), override: overrideEnv });
 dotenv.config({ path: path.resolve(__dirname, '.env'), override: overrideEnv });
 
-export function getSanitizedKey(envName) {
-  const raw = process.env[envName] || '';
-  return raw.replace(/^["']|["']$/g, '').replace(/[\r\n]+/g, '').trim();
-}
-
 const sanitizedGeminiKey = getSanitizedKey('GEMINI_API_KEY') || getSanitizedKey('GEMINI_API_KEY_RESEARCH');
 if (sanitizedGeminiKey) {
   process.env.GEMINI_API_KEY = sanitizedGeminiKey;
@@ -41,10 +36,15 @@ import cors from 'cors';
 import researchRoutes from './routes/research.routes.js';
 import scriptRoutes from './routes/script.routes.js';
 import agentRoutes from './routes/agent.routes.js';
+import authRoutes from './routes/auth.routes.js';
 import { getGoogleDocsStatus, closeMcpClient } from './mcp/mcpClient.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { globalLimiter } from './middleware/rateLimiter.js';
 import { requestLogger } from './middleware/requestLogger.js';
+import { corsOptionsDelegate, csrfGuard } from './middleware/originGuard.js';
+import { getSanitizedKey } from './utils/env.js';
+import { isSessionConfigured } from './utils/sessionCrypto.js';
+import { isGoogleOAuthConfigured, getRedirectUri } from './services/googleAuth.service.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -66,7 +66,8 @@ app.use(
         scriptSrc: ["'self'", "'unsafe-inline'"],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-        imgSrc: ["'self'", 'data:', 'https:', 'blob:'],
+        // Google avatars come from lh3.googleusercontent.com; dossier stills from any https host.
+        imgSrc: ["'self'", 'data:', 'https://lh3.googleusercontent.com', 'https:', 'blob:'],
         mediaSrc: ["'self'", 'https://d8j0ntlcm91z4.cloudfront.net', 'data:'],
         connectSrc: ["'self'", 'http://localhost:5000', 'http://127.0.0.1:5000', 'https:'],
         frameAncestors: ["'none'"],
@@ -80,87 +81,22 @@ app.use(
 );
 
 // ── 2. Strict CORS Configuration ───────────────────────────────────────────
-// Builds the list of allowed frontend origins from environment or local development defaults.
-const allowedOrigins = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
-  'http://localhost:3000',
-  'http://localhost:5000',
-  'http://127.0.0.1:5000',
-];
-
-if (process.env.RENDER_EXTERNAL_URL) {
-  allowedOrigins.push(process.env.RENDER_EXTERNAL_URL.replace(/\/$/, ''));
-}
-if (process.env.FRONTEND_URL) {
-  allowedOrigins.push(process.env.FRONTEND_URL.replace(/\/$/, ''));
-}
-if (process.env.ALLOWED_ORIGINS) {
-  process.env.ALLOWED_ORIGINS.split(',').forEach((orig) => {
-    const trimmed = orig.trim().replace(/\/$/, '');
-    if (trimmed) allowedOrigins.push(trimmed);
-  });
-}
-
-// Pre-compiled domain pattern regexes for high-performance matching
-const allowedDomainPatterns = [
-  /^https:\/\/[a-zA-Z0-9-]+\.onrender\.com$/,
-  /^https:\/\/[a-zA-Z0-9-]+\.vercel\.app$/,
-];
-
-const corsOptionsDelegate = (req, callback) => {
-  const origin = req.header('Origin');
-  let originAllowed = false;
-
-  // Requests with no origin (e.g. server-to-server health checks, curl, mobile native) are always permitted
-  if (!origin) {
-    originAllowed = true;
-  } else {
-    // 1. Same-Origin Check: If Origin host matches the request's host header, always allow
-    const host = req.header('host');
-    if (host) {
-      try {
-        const originUrl = new URL(origin);
-        if (originUrl.host === host) {
-          originAllowed = true;
-        }
-      } catch {
-        // Ignore parse error and proceed to whitelist check
-      }
-    }
-
-    // 2. Check against explicit allowed list & precompiled domain patterns
-    if (!originAllowed) {
-      originAllowed = allowedOrigins.includes(origin) || allowedDomainPatterns.some((pattern) => pattern.test(origin));
-    }
-  }
-
-  if (!originAllowed) {
-    console.warn(`[CORS] Rejected unauthorized origin: "${origin}" for ${req.method} ${req.originalUrl}`);
-  }
-
-  callback(null, {
-    origin: originAllowed,
-    methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-Request-ID', 'Accept', 'Authorization'],
-    credentials: false,
-    maxAge: 86400,
-  });
-};
-
+// Cookies are only accepted from this host and explicitly configured origins
+// (see middleware/originGuard.js).
 app.use(cors(corsOptionsDelegate));
 
 if (process.env.NODE_ENV !== 'test') {
   app.use((req, res, next) => {
-    console.log(`🔥 [BACKEND HIT] ${new Date().toISOString()} | ${req.method} ${req.originalUrl}`);
+    console.log(`🔥 [BACKEND HIT] ${new Date().toISOString()} | ${req.method} ${req.path}`);
     next();
   });
 }
 
 // ── 3. Observability & Request ID Tracing ──────────────────────────────────
 app.use(requestLogger);
+
+// ── CSRF: cookie-authenticated writes must come from our own app ──────────
+app.use('/api/v1', csrfGuard);
 
 // ── 4. Payload Size Limits & JSON Parsing ──────────────────────────────────
 // Strictly caps request size to prevent memory-exhaustion and large payload DoS
@@ -200,6 +136,7 @@ app.get('/api/v1/ready', (req, res) => {
       geminiLlm: geminiConfigured ? 'configured' : 'missing',
       tavilySearch: tavilyConfigured ? 'configured' : 'missing_or_optional',
       pineconeIndex: pineconeConfigured ? 'configured' : 'local_archive_fallback',
+      googleOAuth: isGoogleOAuthConfigured() && isSessionConfigured() ? 'configured' : 'missing',
       googleDocsMcp: getGoogleDocsStatus(),
     },
     stateless: true,
@@ -211,6 +148,7 @@ app.get('/api/v1/ready', (req, res) => {
 app.use('/api/v1', globalLimiter);
 
 // ── 7. Business Logic Routes ───────────────────────────────────────────────
+app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/research', researchRoutes);
 app.use('/api/v1/scripts', scriptRoutes);
 app.use('/api/v1/agent', agentRoutes);
@@ -220,11 +158,11 @@ app.use('/api/v1/agent', agentRoutes);
 app.all(['/api', '/api/*'], (req, res) => {
   res.status(404).json({
     success: false,
-    error: `API route not found: ${req.method} ${req.originalUrl}`,
+    error: `API route not found: ${req.method} ${req.path}`,
     errorType: 'NOT_FOUND',
     statusCode: 404,
     retryable: false,
-    actionHint: 'Please verify the API endpoint path. Supported routes: /api/v1/research/generate, /api/v1/research/export-pdf, /api/v1/scripts/generate, /api/v1/agent/confirm-action.',
+    actionHint: 'Please verify the API endpoint path. Supported routes: /api/v1/research/generate, /api/v1/research/export-pdf, /api/v1/scripts/generate, /api/v1/agent/confirm-action, /api/v1/auth/google, /api/v1/auth/me, /api/v1/auth/logout.',
   });
 });
 
@@ -279,6 +217,10 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(`GEMINI_API_KEY loaded: ${sanitizedGeminiKey ? 'YES' : 'NO'}`);
     console.log(`TAVILY_API_KEY loaded: ${sanitizedTavilyKey ? 'YES' : 'NO'}`);
     console.log(`Google Docs MCP: ${getGoogleDocsStatus()}`);
+    console.log(`Google sign-in: ${isGoogleOAuthConfigured() ? `configured (redirect URI ${getRedirectUri()})` : 'missing GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET'}`);
+    if (!isSessionConfigured()) {
+      console.error('❌ SESSION_SECRET is missing or shorter than 32 characters. Nobody can sign in until it is set.');
+    }
     console.log(`🔒 Security posture: Helmet CSP active, strict CORS, tiered rate limiting, stateless mode`);
   });
 }

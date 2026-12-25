@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { retrieveStyleExemplars } from './pinecone.retriever.js';
 import { buildScriptPrompt } from './prompts/scriptGeneration.prompt.js';
 import { getSanitizedKey } from '../utils/env.js';
+import { GEMINI_OUTPUT_CONFIG, modelsWithinBudget } from '../utils/geminiModels.js';
 import { runResearchAgent } from '../researchAgent/agent.js';
 import { runAgentLoop } from '../agents/agentLoop.js';
 import { createAgentModelCaller } from '../agents/geminiAgentClient.js';
@@ -60,21 +61,10 @@ export async function generateHinglishScript({
     referenceDocuments
   });
 
-  const candidateModels = [
-    'gemini-flash-lite-latest',
-    'gemini-3.5-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-1.5-flash',
-    'gemini-1.5-pro',
-    'gemini-3.8-flash',
-    'gemini-flash-latest',
-  ];
-
   let result = null;
   let lastError = null;
 
-  for (const model of candidateModels) {
+  for (const model of modelsWithinBudget()) {
     try {
       console.log(`[ScriptAgent] Calling Gemini model: ${model}...`);
       
@@ -84,7 +74,7 @@ export async function generateHinglishScript({
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
-          maxOutputTokens: 4096,
+          ...GEMINI_OUTPUT_CONFIG,
           temperature: 0.7 // Balances authentic Hinglish creative flair with JSON discipline
         }
       });
@@ -389,7 +379,7 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.
  * @returns {Promise<{ script: object|null, agent: object, pendingConfirmation: object|null }>}
  */
 export async function runAgenticScript(
-  { topic, keyPoints = [], researchDossier = null, agentPrompt = '', docsRequested = true },
+  { topic, keyPoints = [], researchDossier = null, agentPrompt = '', docsRequested = true, user = null, docsAuth = null },
   deps = {}
 ) {
   const {
@@ -404,7 +394,7 @@ export async function runAgenticScript(
   console.log(`\n[ScriptAgent] Agentic run starting: "${topic}"`);
 
   const { topical: topicalPoints } = partitionDocsLines(keyPoints);
-  const docs = await docsToolsProvider({ outputLabel: 'script' });
+  const docs = await docsToolsProvider({ outputLabel: 'script', docsAuth });
   const tools = {
     ...buildScriptAgentTools({ retrieve, researchRunner }),
     ...docs.tools,
@@ -462,6 +452,8 @@ export async function runAgenticScript(
     defaultTitle: defaultDocTitle('script', scriptTopic),
     saveGeneratedRequested: requestsGeneratedOutputSave(userTexts),
     state: { agent: 'script', topic: scriptTopic, summary, trace: loop.trace, createdAt: new Date().toISOString() },
+    ownerSub: user?.sub,
+    docsAuth,
     ...(readDoc ? { readDoc } : {}),
   });
   notices.push(...gate.notices);

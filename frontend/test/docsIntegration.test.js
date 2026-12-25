@@ -115,7 +115,8 @@ describe('Google Docs confirmation API client', () => {
 
   it('falls back to Docs-specific hints when the backend sends only an errorType', () => {
     const err = normalizeApiError({ response: { status: 401, data: { error: 'invalid_grant', errorType: 'GOOGLE_AUTH_EXPIRED' } } });
-    assert.match(err.actionHint, /GOOGLE_REFRESH_TOKEN/);
+    assert.match(err.actionHint, /Grant Docs Access/);
+    assert.equal(err.retryable, false);
   });
 });
 

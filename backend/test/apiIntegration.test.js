@@ -4,6 +4,7 @@ import http from 'node:http';
 
 process.env.NODE_ENV = 'test';
 const { app } = await import('../server.js');
+const { authHeaders } = await import('./helpers/authSession.js');
 
 describe('Full-Stack API Integration & Security Suite', () => {
   let server;
@@ -114,7 +115,7 @@ describe('Full-Stack API Integration & Security Suite', () => {
   it('POST /api/v1/research/generate validates missing topic with 400', async () => {
     const res = await fetch(`${baseUrl}/api/v1/research/generate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({}),
     });
 
@@ -127,7 +128,7 @@ describe('Full-Stack API Integration & Security Suite', () => {
   it('POST /api/v1/scripts/generate validates missing topic with 400', async () => {
     const res = await fetch(`${baseUrl}/api/v1/scripts/generate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({ keyPoints: ['Only points, no topic'] }),
     });
 
@@ -140,7 +141,7 @@ describe('Full-Stack API Integration & Security Suite', () => {
   it('POST /api/v1/research/export-pdf rejects missing dossier with 400', async () => {
     const res = await fetch(`${baseUrl}/api/v1/research/export-pdf`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify({}),
     });
 
@@ -153,7 +154,7 @@ describe('Full-Stack API Integration & Security Suite', () => {
   it('blocks prototype pollution payloads on API endpoints with 400', async () => {
     const res = await fetch(`${baseUrl}/api/v1/research/generate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: '{"topic":"Cricket 2024","__proto__":{"isAdmin":true}}',
     });
 

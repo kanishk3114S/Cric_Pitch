@@ -37,16 +37,25 @@ services:
       - key: PINECONE_INDEX_NAME
         value: cricscript-rag
 
-      # Google Docs & Drive MCP integration (Optional; app degrades gracefully without them)
+      # Google sign-in, Docs & Drive (Required: the studio is behind sign-in)
       - key: GOOGLE_CLIENT_ID
         sync: false
 
       - key: GOOGLE_CLIENT_SECRET
         sync: false
 
-      - key: GOOGLE_REFRESH_TOKEN
+      # https://<your-host>/api/v1/auth/google/callback, also registered in Google Cloud
+      - key: GOOGLE_REDIRECT_URI
         sync: false
 
-      # Optional dedicated Drive folder for CricPitch docs
+      # Encrypts session cookies. Render generates it once and keeps it.
+      - key: SESSION_SECRET
+        generateValue: true
+
+      # Optional comma-separated admin emails
+      - key: ADMIN_EMAILS
+        sync: false
+
+      # Optional shared Drive folder (every creator needs access to it)
       - key: GOOGLE_DRIVE_FOLDER_ID
         sync: false

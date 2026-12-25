@@ -17,6 +17,10 @@ const TYPE_MAP = {
 
 const SAFE_BOUND = 1e12;
 
+// Credentials travel in MCP `_meta`, never as arguments. If a tool schema ever grew one of
+// these fields by mistake, it is dropped here before Gemini can see it.
+const INTERNAL_FIELDS = new Set(['_meta', 'auth', 'accessToken', 'access_token', 'refreshToken', 'refresh_token', 'idToken', 'id_token', 'credentials', 'ownerSub']);
+
 /**
  * Recursively converts one JSON Schema node into a Gemini Schema node.
  * @param {object} node
@@ -67,6 +71,7 @@ export function jsonSchemaToGeminiSchema(node, depth = 0) {
     const props = node.properties || {};
     const converted = {};
     for (const [key, value] of Object.entries(props)) {
+      if (INTERNAL_FIELDS.has(key)) continue;
       converted[key] = jsonSchemaToGeminiSchema(value, depth + 1);
     }
     out.properties = converted;

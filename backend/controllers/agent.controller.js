@@ -2,12 +2,20 @@
 // Human-in-the-loop endpoint: approve or reject a pending Google Docs change.
 
 import { resolveConfirmation } from '../agents/docsActionGate.js';
+import { assertDocsAuthorization } from '../middleware/auth.js';
 
 // ── POST /api/v1/agent/confirm-action ─────────────────────────────────────
 export async function confirmAgentAction(req, res, next) {
   try {
     const { confirmationToken, approved } = req.sanitized;
-    const result = await resolveConfirmation({ token: confirmationToken, approved });
+    // Skipping needs no Google access; approving runs with this user's own credentials.
+    if (approved) assertDocsAuthorization(req);
+    const result = await resolveConfirmation({
+      token: confirmationToken,
+      approved,
+      user: req.user,
+      docsAuth: req.docsCredentials,
+    });
 
     console.log(`📝 Docs action ${approved ? 'approved' : 'skipped'} [Req: ${req.id || 'direct'}]: ${result.operationType} (${result.toolName})`);
 

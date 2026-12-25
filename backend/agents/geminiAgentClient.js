@@ -9,17 +9,7 @@
 
 import { GoogleGenAI } from '@google/genai';
 import { getSanitizedKey } from '../utils/env.js';
-
-export const AGENT_CANDIDATE_MODELS = Object.freeze([
-  'gemini-flash-lite-latest',
-  'gemini-3.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-1.5-flash',
-  'gemini-1.5-pro',
-  'gemini-3.8-flash',
-  'gemini-flash-latest',
-]);
+import { FALLBACK_BUDGET_MS, GEMINI_MODELS } from '../utils/geminiModels.js';
 
 const PER_MODEL_TIMEOUT_MS = 40000;
 
@@ -56,7 +46,7 @@ export function isAuthFailure(err) {
  * @param {string} [opts.label] - log prefix
  * @returns {{ generate: (req: {contents: any[], config: object}) => Promise<{response: any, model: string}> }}
  */
-export function createAgentModelCaller({ ai, models = AGENT_CANDIDATE_MODELS, timeoutMs = PER_MODEL_TIMEOUT_MS, label = 'Agent' } = {}) {
+export function createAgentModelCaller({ ai, models = GEMINI_MODELS, timeoutMs = PER_MODEL_TIMEOUT_MS, label = 'Agent' } = {}) {
   let client = ai || null;
   let preferredIndex = 0;
 
@@ -77,7 +67,9 @@ export function createAgentModelCaller({ ai, models = AGENT_CANDIDATE_MODELS, ti
     const genai = getClient();
     let lastError = null;
 
+    const startedAt = Date.now();
     for (let i = preferredIndex; i < models.length; i++) {
+      if (lastError && Date.now() - startedAt >= FALLBACK_BUDGET_MS) break;
       const model = models[i];
       let timer;
       try {

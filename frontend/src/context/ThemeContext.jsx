@@ -43,31 +43,21 @@ export function ThemeProvider({ children }) {
   );
 }
 
-/**
- * Reusable Theme Toggle Switch for Headers and Navigation Bars
- */
+/** Icon-only theme switch for headers. */
 export function ThemeToggle({ className = '' }) {
   const { isDark, toggleTheme } = useTheme();
+  const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const Icon = isDark ? Sun : Moon;
 
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-medium transition-all cursor-pointer border border-theme-medium bg-theme-elevated text-theme-secondary hover:text-theme-primary hover:border-theme-strong ${className}`}
+      aria-label={label}
+      title={label}
+      className={`inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-full border border-theme-medium bg-theme-elevated text-theme-secondary hover:text-theme-primary hover:border-theme-strong transition-colors cursor-pointer ${className}`}
     >
-      {isDark ? (
-        <>
-          <Sun className="w-3.5 h-3.5 text-amber-500 animate-spin-slow" />
-          <span className="hidden sm:inline">LIGHT MODE</span>
-        </>
-      ) : (
-        <>
-          <Moon className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="hidden sm:inline">DARK MODE</span>
-        </>
-      )}
+      <Icon className="w-4 h-4" aria-hidden="true" />
     </button>
   );
 }

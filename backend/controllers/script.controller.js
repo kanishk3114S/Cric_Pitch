@@ -3,6 +3,7 @@ import { AppError } from '../utils/AppError.js';
 import { detectDocsIntent, stripDocsInstructions, partitionDocsLines } from '../agents/docsIntent.js';
 import { buildDeterministicAgentSummary } from '../agents/agentRun.js';
 import { isGoogleDocsConfigured } from '../mcp/mcpClient.js';
+import { assertDocsAuthorization } from '../middleware/auth.js';
 
 const DOCS_NOT_CONFIGURED_NOTICE =
   'Your prompt asked for a Google Docs action, but Google Docs integration is not configured on the server. The script was generated locally only.';
@@ -51,6 +52,9 @@ export async function generateScriptController(req, res, next) {
       });
     }
 
+    // Ask for Docs permission before spending a long agent run on a request that needs it.
+    if (intent.requested && isGoogleDocsConfigured()) assertDocsAuthorization(req);
+
     // ── Agentic path: Gemini tool loop + sub-agent + Docs MCP + confirmation gate ──
     console.log(`🤖 Agentic script run started [Req: ${req.id || 'direct'}]: "${topic}"`);
     const { script, agent, pendingConfirmation } = await runAgenticScript({
@@ -59,6 +63,8 @@ export async function generateScriptController(req, res, next) {
       researchDossier,
       agentPrompt,
       docsRequested: intent.requested,
+      user: req.user,
+      docsAuth: req.docsCredentials,
     });
 
     res.status(200).json({

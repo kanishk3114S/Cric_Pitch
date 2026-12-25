@@ -47,14 +47,23 @@ const describeDocsCall = (name, args) => {
 /**
  * @param {object} params
  * @param {string} params.outputLabel - 'research dossier' | 'script'
+ * @param {{ accessToken: string }|null} params.docsAuth - the requesting user's credentials.
+ *   Captured in the execute() closures only: never part of a declaration or prompt.
  * @returns {Promise<{ tools: Record<string, object>, available: boolean, notice: string|null }>}
  */
-export async function buildDocsAgentTools({ outputLabel }) {
+export async function buildDocsAgentTools({ outputLabel, docsAuth = null }) {
   if (!isGoogleDocsConfigured()) {
     return {
       tools: {},
       available: false,
-      notice: 'Google Docs integration is not configured on the server, so no Google Docs actions were taken. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REFRESH_TOKEN to backend/.env to enable it.',
+      notice: 'Google Docs integration is not configured on the server, so no Google Docs actions were taken. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to backend/.env to enable it.',
+    };
+  }
+  if (!docsAuth?.accessToken) {
+    return {
+      tools: {},
+      available: false,
+      notice: 'Google Docs is not connected for your account, so no Google Docs actions were taken. Choose "Grant Docs Access" to connect it.',
     };
   }
 
@@ -81,7 +90,7 @@ export async function buildDocsAgentTools({ outputLabel }) {
       ...(mutating
         ? {}
         : {
-            execute: (args) => callDocsTool(name, args),
+            execute: (args) => callDocsTool(name, args, { auth: docsAuth }),
             toModel: name === 'gdocs_read_doc' ? condenseReadDocForModel : undefined,
           }),
     };

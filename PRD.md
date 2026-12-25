@@ -980,4 +980,117 @@ Complete these manual setup steps in Google Cloud Console and your local environ
 
 ---
 
-*End of Product Requirements Document & Technical Architecture Blueprint (v2.0 + Phase 2 MCP Blueprint).*
+## 9. Phase 3 — Stateless Google OAuth 2.0, Per-User Authorization, Multi-User MCP & Premium UI Architecture
+
+> **Status:** Implemented. Where this section conflicts with Sections 1–8, this section wins. In particular it replaces "No Authentication" (Sections 1.1, 5) and the single shared `GOOGLE_REFRESH_TOKEN` (Sections 8.2, 8.3, 8.5). Those sections are kept as the design history.
+
+### 9.1 Goals
+
+| Before (Phase 2) | Now (Phase 3) |
+| :--- | :--- |
+| Anyone could run the engines | Research, script, PDF and confirmation endpoints need a signed-in creator |
+| One server-wide Google account for every visitor | Each creator works only in their own Google Docs and Drive |
+| Long-lived refresh token in the server environment | Tokens live in the creator's own encrypted cookie |
+| No database | Still no database |
+
+### 9.2 Stateless Session
+
+- **Cookie `cricpitch_session`:** AES-256-GCM (encrypted and authenticated), key derived from `SESSION_SECRET` with HKDF-SHA256. The cookie name is bound in as additional data, so one sealed cookie cannot be replayed as another.
+- **Contents:** Google `sub`, email, name, picture, Docs-scope flag, access token, refresh token and expiry times. The browser cannot read any of it.
+- **Attributes:** `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production, 7-day lifetime. The sealed value is capped below the browser's 4 KB cookie limit.
+- **Silent refresh:** The access token is renewed about 2 minutes before expiry, or 10 minutes before for agent runs, which can take minutes.
+- **Trade-off:** With no database there is no server-side session list. Signing out clears the cookie on that device. A stolen cookie stays valid until it expires, the user revokes access in their Google Account, or `SESSION_SECRET` is rotated, which signs everyone out.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as Express API
+    participant G as Google
+    participant M as Docs MCP server
+    B->>A: GET /api/v1/auth/google?redirectTo=/script
+    A-->>B: 302 to Google + sealed transaction cookie (state, PKCE verifier)
+    B->>G: Consent
+    G-->>B: 302 /api/v1/auth/google/callback?code&state
+    B->>A: Callback + transaction cookie
+    A->>A: Compare state, then exchange code with PKCE
+    A->>G: Exchange code, verify ID token
+    A-->>B: Sealed session cookie, 302 /script
+    B->>A: POST /api/v1/scripts/generate (cookie + X-Requested-With)
+    A->>M: tools/call with this user's token in _meta
+    M->>G: Docs / Drive API as this user
+```
+
+### 9.3 Authentication API
+
+| Route | Purpose |
+| :--- | :--- |
+| `GET /api/v1/auth/google` | Starts sign-in. `redirectTo` must be `/hub`, `/research`, `/script` or `/`. `mode=connect-docs` asks for Docs access again. |
+| `GET /api/v1/auth/google/callback` | Checks `state`, exchanges the code, sets the session and returns to the app. Failures return `?authError=<flag>`, never a raw error. |
+| `GET /api/v1/auth/me` | `{ authenticated, user }` with `sub, email, name, picture, role, hasDocsScope`. Never includes tokens. |
+| `POST /api/v1/auth/logout` | Clears the session. `{ "revoke": true }` also withdraws the Google grant. |
+
+### 9.4 Authorization Rules
+
+| Action | Signed out | Signed in, no Docs scope | Signed in with Docs scope |
+| :--- | :--- | :--- | :--- |
+| Landing, legal pages, `/health`, `/ready` | Yes | Yes | Yes |
+| Research, script, PDF export | `401 AUTH_REQUIRED` | Yes | Yes |
+| Prompt that asks for Google Docs | `401 AUTH_REQUIRED` | `403 GOOGLE_DOCS_AUTH_REQUIRED` | Yes, own Docs only |
+| Approve or skip a pending Docs change | `401 AUTH_REQUIRED` | Only their own | Only their own |
+
+- **Roles:** `creator` by default. `admin` if the verified email is in `ADMIN_EMAILS`, evaluated on every request, so removal applies at once. `requireRole()` is in place for future admin routes; no route needs it today.
+- **Confirmation ownership:** Each pending change stores the `sub` that created it. Another account gets `403 CONFIRMATION_FORBIDDEN` and the change is left untouched for its owner. Tokens are 192-bit, single-use and expire after 15 minutes, with at most 20 pending per account.
+
+### 9.5 Per-User Token Propagation to MCP
+
+1. The API wraps the caller's access token in a `DocsCredentials` object that redacts itself when logged or serialized.
+2. Each MCP call carries the token in the request's `_meta["cricpitch/google-auth"]`, outside the tool arguments.
+3. The MCP server builds a Google client for that single call. It holds no credentials of its own and starts without any secrets in its environment.
+4. Tokens never appear in Gemini `functionDeclarations`, prompts, tool results, traces or logs.
+
+### 9.6 CORS, CSRF & Abuse Controls
+
+- **CORS:** Credentials are allowed only for an exact match in `FRONTEND_URL` / `ALLOWED_ORIGINS` or the same origin. `*` is never sent with credentials.
+- **CSRF:** Every state-changing request needs `X-Requested-With: XMLHttpRequest` and an allowed `Origin`, on top of `SameSite=Lax`.
+- **OAuth:** Random `state`, PKCE (S256), a 10-minute sealed transaction cookie, and an allowlist for return paths to prevent open redirects.
+- **Rate limits:** Generation limits count per account instead of per IP, and sign-in has its own limiter.
+
+### 9.7 Environment Variables
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Yes | OAuth client of type **Web application** |
+| `GOOGLE_REDIRECT_URI` | Yes | `<site origin>/api/v1/auth/google/callback`, identical to the value registered with Google |
+| `SESSION_SECRET` | Yes | At least 32 random characters. Production refuses sign-in without it. |
+| `ADMIN_EMAILS` | No | Comma-separated admin emails |
+| `GOOGLE_DRIVE_SCOPE` | No | `drive.file` limits access to files the app created. Default is full `drive`, needed to find existing docs. |
+| `GOOGLE_DRIVE_FOLDER_ID` | No | Folder for new docs. Every creator must have access to it, so leave it empty for a multi-user deployment. |
+
+`GOOGLE_REFRESH_TOKEN` is no longer read and should be removed.
+
+### 9.8 UI/UX Architecture
+
+- **Two art directions, one system.** Dark is a midnight broadcast control room. Light is a sports magazine: white surfaces, near-black type. Both use the same tokens in `frontend/src/index.css`.
+- **Theme tokens are Tailwind colors,** so `hover:` and opacity variants work. `dark:` follows the in-app switch, not the operating system.
+- **Color has a job.** Crimson is the brand, emerald is research, amber is script, blue is Google Docs. Text uses the `ink-*` tokens, chosen to reach 4.5:1 in both themes.
+- **Photography fades out through CSS masks,** so text sits on the theme's own surface rather than on a photo.
+- **Motion** animates transform and opacity only, and respects "reduce motion".
+- **Accessibility:** visible focus, skip link, labelled fields, arrow-key tabs and preset cards, Escape to close menus and dialogs, 44px touch targets on phones.
+- **Nothing typed is lost.** Drafts, results and a pending approval survive the trip to Google in `sessionStorage`. They are restored once, only for the same account, then deleted. Signing out clears them.
+
+| Area | What it does |
+| :--- | :--- |
+| Sign-in gate | Replaces `/hub`, `/research` and `/script` while signed out |
+| Profile menu | Identity, role, Docs status, Grant Docs Access, sign out |
+| Dossier reader | Sticky section navigation, expandable sections, copy per section |
+| Teleprompter | Auto-scroll timed to words per minute, text size, highlighted pauses, dimmed editing cues |
+
+### 9.9 Known Limits
+
+- Pending confirmations are held in memory. Run one backend instance, or use sticky sessions, until a shared store is justified.
+- `SameSite=Lax` cookies need the site and API on the same site. See `DEPLOYMENT.md` Section 3 before splitting them across hosts.
+- While the Google consent screen is in **Testing**, only listed test users can sign in and Google expires their refresh tokens after 7 days. Public use with the full `drive` scope needs Google's app verification.
+
+---
+
+*End of Product Requirements Document & Technical Architecture Blueprint (v2.0 + Phase 2 MCP Blueprint + Phase 3 Multi-User OAuth).*

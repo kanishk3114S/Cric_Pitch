@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node --watch --watch-path=server.js --watch-path=controllers --watch-path=routes --watch-path=services --watch-path=scriptAgent --watch-path=researchAgent --watch-path=middleware --watch-path=utils --watch-path=agents --watch-path=mcp server.js",
     "start": "node server.js",
-    "test": "node --test test/agentLogic.test.js test/errorClassifier.test.js test/pdfService.test.js test/validator.test.js test/apiIntegration.test.js test/mcpDocsTools.test.js test/agentLoop.test.js test/confirmationGate.test.js"
+    "test": "node --test test/agentLogic.test.js test/errorClassifier.test.js test/pdfService.test.js test/validator.test.js test/apiIntegration.test.js test/mcpDocsTools.test.js test/agentLoop.test.js test/confirmationGate.test.js test/auth.test.js test/docsIsolation.test.js test/geminiModels.test.js"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

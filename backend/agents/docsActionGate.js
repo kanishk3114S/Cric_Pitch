@@ -20,6 +20,7 @@ import {
 import { callDocsTool, WRITE_TOOL_TIMEOUT_MS } from '../mcp/mcpClient.js';
 import {
   savePendingActions,
+  peekPendingActions,
   takePendingActions,
   restorePendingActions,
 } from './confirmationStore.js';
@@ -303,6 +304,7 @@ async function buildActionPreview(toolName, args, readDoc) {
  * @param {string|null} params.generatedMarkdown - rendered final dossier/script (or null)
  * @param {string} params.outputLabel - 'research dossier' | 'script'
  * @param {string} params.defaultTitle
+ * @param {{ accessToken: string }|null} [params.docsAuth] - the requesting user's credentials
  * @param {(documentId: string) => Promise<object>} [params.readDoc]
  * @returns {Promise<{ actions: object[], notices: string[] }>}
  */
@@ -312,7 +314,8 @@ export async function resolvePendingActions({
   outputLabel,
   defaultTitle,
   saveGeneratedRequested = false,
-  readDoc = (documentId) => callDocsTool('gdocs_read_doc', { documentId }),
+  docsAuth = null,
+  readDoc = (documentId) => callDocsTool('gdocs_read_doc', { documentId }, { auth: docsAuth }),
 }) {
   const actions = [];
   const notices = [];
@@ -400,11 +403,11 @@ export function toPendingConfirmation(token, expiresAt, actions) {
  * Resolves, stores, and returns the pendingConfirmation payload for an agent run.
  * @returns {Promise<{ pendingConfirmation: object|null, notices: string[] }>}
  */
-export async function createPendingConfirmation({ queued, generatedMarkdown, outputLabel, defaultTitle, state, readDoc, saveGeneratedRequested = false }) {
+export async function createPendingConfirmation({ queued, generatedMarkdown, outputLabel, defaultTitle, state, ownerSub, docsAuth = null, readDoc, saveGeneratedRequested = false }) {
   if (!queued?.length) return { pendingConfirmation: null, notices: [] };
-  const { actions, notices } = await resolvePendingActions({ queued, generatedMarkdown, outputLabel, defaultTitle, readDoc, saveGeneratedRequested });
+  const { actions, notices } = await resolvePendingActions({ queued, generatedMarkdown, outputLabel, defaultTitle, docsAuth, readDoc, saveGeneratedRequested });
   if (!actions.length) return { pendingConfirmation: null, notices };
-  const { token, expiresAt } = savePendingActions({ actions, state });
+  const { token, expiresAt } = savePendingActions({ actions, state, ownerSub });
   return { pendingConfirmation: toPendingConfirmation(token, expiresAt, actions), notices };
 }
 
@@ -416,9 +419,17 @@ export async function createPendingConfirmation({ queued, generatedMarkdown, out
  * @param {object} params
  * @param {string} params.token
  * @param {boolean} params.approved
+ * @param {{ sub: string }} params.user - signed-in user; must own the pending change
+ * @param {{ accessToken: string }|null} [params.docsAuth] - that user's Google credentials
  * @param {Function} [params.callTool] - injected for tests
  */
-export async function resolveConfirmation({ token, approved, callTool = callDocsTool }) {
+export async function resolveConfirmation({ token, approved, user, docsAuth = null, callTool = callDocsTool }) {
+  // Ownership is checked before the token is consumed, so a stranger holding a leaked
+  // token can neither run the change nor destroy it. No await between peek and take.
+  const pending = peekPendingActions(token);
+  if (pending && pending.ownerSub !== user?.sub) {
+    throw new AppError('This Google Docs change belongs to a different account.', 403, { code: 'CONFIRMATION_FORBIDDEN' });
+  }
   const entry = takePendingActions(token);
   if (!entry) {
     const err = new AppError('This Google Docs confirmation has expired or was already used. Re-run your prompt to get a fresh preview.', 404);
@@ -429,7 +440,7 @@ export async function resolveConfirmation({ token, approved, callTool = callDocs
   const [head, ...rest] = entry.actions;
   const issueNext = () => {
     if (!rest.length) return null;
-    const { token: nextToken, expiresAt } = savePendingActions({ actions: rest, state: entry.state });
+    const { token: nextToken, expiresAt } = savePendingActions({ actions: rest, state: entry.state, ownerSub: entry.ownerSub });
     return toPendingConfirmation(nextToken, expiresAt, rest);
   };
 
@@ -446,7 +457,7 @@ export async function resolveConfirmation({ token, approved, callTool = callDocs
 
   let result;
   try {
-    result = await callTool(head.toolName, head.args, { timeoutMs: WRITE_TOOL_TIMEOUT_MS });
+    result = await callTool(head.toolName, head.args, { timeoutMs: WRITE_TOOL_TIMEOUT_MS, auth: docsAuth });
   } catch (err) {
     // Nothing was changed (Docs batchUpdate is atomic): let the user retry or skip.
     restorePendingActions(token, entry);

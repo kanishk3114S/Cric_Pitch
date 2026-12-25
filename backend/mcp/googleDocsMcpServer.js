@@ -8,17 +8,28 @@ import {
   runDocsTool,
   toolInputSchemas,
   toolDescriptions,
+  toolError,
   READ_ONLY_DOC_TOOLS,
   MUTATING_DOC_TOOLS,
 } from './googleDocsTools.js';
 
+/** MCP request `_meta` key carrying the calling user's credentials. */
+export const DOCS_AUTH_META_KEY = 'cricpitch/google-auth';
+
 export const SERVER_INFO = { name: 'cricpitch-google-docs', version: '1.0.0' };
 
 /**
- * Builds an McpServer with all 7 gdocs_* tools registered against `handlers`.
- * @param {object} handlers - from createGoogleDocsHandlers()
+ * Builds an McpServer with all 7 gdocs_* tools.
+ *
+ * The user's access token arrives in the request's `_meta`, a side channel set by the
+ * trusted backend. It is not in any inputSchema, so the model can neither see nor set it.
+ *
+ * @param {object|((auth: { accessToken: string }|null) => object)} handlersOrFactory
+ *   Fixed handlers (tests), or a factory called for EVERY tool call so that concurrent
+ *   calls from different users never share a Google client.
  */
-export function buildGoogleDocsMcpServer(handlers) {
+export function buildGoogleDocsMcpServer(handlersOrFactory) {
+  const handlersFor = typeof handlersOrFactory === 'function' ? handlersOrFactory : () => handlersOrFactory;
   const server = new McpServer(SERVER_INFO);
 
   for (const name of [...READ_ONLY_DOC_TOOLS, ...MUTATING_DOC_TOOLS]) {
@@ -35,7 +46,14 @@ export function buildGoogleDocsMcpServer(handlers) {
           openWorldHint: true,
         },
       },
-      async (args) => runDocsTool(handlers, name, args)
+      async (args, extra) => {
+        const auth = extra?._meta?.[DOCS_AUTH_META_KEY] ?? null;
+        const handlers = handlersFor(auth);
+        if (!handlers) {
+          return toolError({ status: 403, reason: 'GOOGLE_DOCS_AUTH_REQUIRED', message: 'No Google Docs credentials were supplied for this user.' });
+        }
+        return runDocsTool(handlers, name, args);
+      }
     );
   }
 

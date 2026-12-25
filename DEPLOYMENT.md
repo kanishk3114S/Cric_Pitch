@@ -60,8 +60,28 @@ In the Render dashboard under **Environment**, set your API credentials:
 | `TAVILY_API_KEY` | **Yes** | Tavily Web Search API key for multi-hop research. |
 | `PINECONE_API_KEY` | Optional | Pinecone API key (if omitted, uses built-in local style archive). |
 | `PINECONE_INDEX_NAME` | Optional | `cricscript-rag` |
+| `GOOGLE_CLIENT_ID` | **Yes** | OAuth client ID (type: Web application). |
+| `GOOGLE_CLIENT_SECRET` | **Yes** | Secret of the same client. |
+| `GOOGLE_REDIRECT_URI` | **Yes** | `https://<your-render-host>/api/v1/auth/google/callback` |
+| `SESSION_SECRET` | **Yes** | At least 32 random characters. Changing it signs everyone out. |
+| `ADMIN_EMAILS` | Optional | Comma-separated emails that get the admin role. |
+| `GOOGLE_DRIVE_SCOPE` | Optional | `drive.file` limits the app to files it created. |
+| `GOOGLE_DRIVE_FOLDER_ID` | Optional | Leave empty when several people use the app. |
+
+Remove `GOOGLE_REFRESH_TOKEN` if it is still set. It is no longer used.
 
 *Note: You do NOT need `FRONTEND_URL` in unified mode because browser requests are same-origin!*
+
+### Step 2b: Set Up Google Sign-In
+
+In [Google Cloud Console](https://console.cloud.google.com/):
+1. **APIs & Services → Library:** enable **Google Docs API** and **Google Drive API**.
+2. **OAuth consent screen:** add the scopes `documents` and `drive` (or `drive.file`). While the status is *Testing*, add each person's Gmail address under **Test users**. Testing-mode refresh tokens expire after 7 days.
+3. **Credentials → your OAuth client → Authorized redirect URIs:** add both, exactly:
+   - `http://localhost:5173/api/v1/auth/google/callback`
+   - `https://<your-render-host>/api/v1/auth/google/callback`
+
+Public use with the full `drive` scope needs Google's app verification.
 
 ---
 
@@ -77,7 +97,7 @@ In the Render dashboard under **Environment**, set your API credentials:
      ```
 3. Open your primary Render URL: `https://cricscript-ai-backend.onrender.com`
    - Your full website will open immediately with full 4K stadium visuals!
-   - Test **Enter Studio** → **Engine Hub** → **Run Research Investigation**!
+   - Test **Sign in with Google** → **Research Desk** → **Start research**.
 
 ---
 
@@ -85,8 +105,14 @@ In the Render dashboard under **Environment**, set your API credentials:
 
 If you ever wish to host the frontend separately on Vercel:
 1. In Vercel, set Root Directory to `frontend`.
-2. Add environment variable `VITE_API_BASE_URL=https://cricscript-ai-backend.onrender.com`.
-3. In Render, set `FRONTEND_URL=https://your-vercel-app.vercel.app` to authorize CORS.
+2. **Do not set `VITE_API_BASE_URL`.** The session cookie is `SameSite=Lax`, so browsers will not send it from `vercel.app` to `onrender.com`, and sign-in would appear to do nothing.
+3. Proxy the API through Vercel instead, so the browser sees one site. In `vercel.json`, add this as the **first** rewrite:
+   ```json
+   { "source": "/api/:path*", "destination": "https://<your-render-host>/api/:path*" }
+   ```
+4. In Render, set `FRONTEND_URL=https://your-vercel-app.vercel.app` and `GOOGLE_REDIRECT_URI=https://your-vercel-app.vercel.app/api/v1/auth/google/callback`, and register that redirect URI with Google.
+
+Vercel also limits how long a proxied request may take, and agent runs can last minutes. The unified deployment has neither problem.
 
 ---
 
@@ -103,4 +129,13 @@ curl -s https://cricscript-ai-backend.onrender.com/api/v1/health
 
 # 3. Test readiness probe (should verify Gemini & Tavily)
 curl -s https://cricscript-ai-backend.onrender.com/api/v1/ready
+
+# 4. Test the session endpoint (should return {"authenticated":false,"user":null})
+curl -s https://cricscript-ai-backend.onrender.com/api/v1/auth/me
+
+# 5. Test sign-in (should return 302 with a Location on accounts.google.com)
+curl -sI -X GET https://cricscript-ai-backend.onrender.com/api/v1/auth/google
+
+# 6. Test that generation is protected (should return 401 AUTH_REQUIRED)
+curl -s -X POST -H "Content-Type: application/json" -H "X-Requested-With: XMLHttpRequest" -d '{"topic":"Gabba 2021"}' https://cricscript-ai-backend.onrender.com/api/v1/research/generate
 ```

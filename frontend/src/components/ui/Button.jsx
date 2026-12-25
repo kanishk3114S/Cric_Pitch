@@ -20,24 +20,25 @@ const VARIANTS = {
   
   // Destructive Alert Action
   destructive:
-    'bg-[#D91F2B]/15 hover:bg-[#D91F2B]/25 active:bg-[#D91F2B]/35 text-[#F02E3A] border border-[#D91F2B]/30 font-medium',
+    'bg-[#D91F2B]/15 hover:bg-[#D91F2B]/25 active:bg-[#D91F2B]/35 text-ink-red border border-[#D91F2B]/30 font-medium',
   
   // Grounded Research Emerald Variant
   emerald:
-    'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20 border border-transparent font-semibold',
+    'bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white shadow-sm shadow-emerald-600/20 border border-transparent font-semibold',
   
   // Voice Cadence Amber Variant
   amber:
     'bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-black shadow-sm shadow-amber-500/20 border border-transparent font-bold',
 };
 
+// Phones get 44px touch targets; pointers get tighter controls.
 const SIZES = {
-  sm: 'h-8 px-3 text-xs gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-xs md:text-sm gap-2 rounded-xl',
-  lg: 'h-12 px-5 text-sm md:text-base gap-2.5 rounded-xl',
-  xl: 'h-14 px-7 text-base md:text-lg gap-3 rounded-2xl tracking-wide',
-  icon: 'w-10 h-10 p-0 flex items-center justify-center rounded-xl',
-  'icon-sm': 'w-8 h-8 p-0 flex items-center justify-center rounded-lg',
+  sm: 'h-11 sm:h-9 px-3.5 text-sm gap-1.5 rounded-lg',
+  md: 'h-11 px-4 text-sm gap-2 rounded-xl',
+  lg: 'h-12 px-5 text-base gap-2.5 rounded-xl',
+  xl: 'min-h-14 px-7 py-3 text-base md:text-lg gap-3 rounded-2xl',
+  icon: 'w-11 h-11 p-0 rounded-xl',
+  'icon-sm': 'w-11 h-11 sm:w-9 sm:h-9 p-0 rounded-lg',
 };
 
 const Button = forwardRef(function Button(
@@ -64,7 +65,8 @@ const Button = forwardRef(function Button(
       ref={ref}
       type={type}
       disabled={isDisabled}
-      className={`relative inline-flex items-center justify-center select-none cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91F2B]/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-app)] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ${variantClasses} ${sizeClasses} ${className}`}
+      aria-busy={isLoading || undefined}
+      className={`relative inline-flex items-center justify-center select-none cursor-pointer transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-standard active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${variantClasses} ${sizeClasses} ${className}`}
       {...props}
     >
       {isLoading ? (

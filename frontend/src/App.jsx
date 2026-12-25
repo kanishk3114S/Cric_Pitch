@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { MotionConfig, motion } from 'framer-motion';
 import { ThemeProvider } from './context/ThemeContext';
 import LandingView from './views/LandingView';
 import EngineHubView from './views/EngineHubView';
@@ -8,162 +8,94 @@ import ScriptWorkspaceView from './views/ScriptWorkspaceView';
 import PrivacyPolicyView from './views/PrivacyPolicyView';
 import TermsView from './views/TermsView';
 import NotFoundView from './views/NotFoundView';
+import SignInGate from './components/auth/SignInGate';
+import AuthNotice from './components/auth/AuthNotice';
+import useAuthStore from './store/useAuthStore';
+import { readAuthError } from './utils/authErrors';
+import { getPathFromView, getViewFromPath, resolveAccess } from './utils/routing';
 
-function getViewFromPath(pathname) {
-  const path = typeof window !== 'undefined' ? (pathname || window.location.pathname || '/') : '/';
-  const clean = path.toLowerCase().replace(/\/$/, '') || '/';
-  
-  if (clean === '/' || clean === '/home') return 'landing';
-  if (clean === '/hub') return 'hub';
-  if (clean === '/research') return 'research';
-  if (clean === '/script') return 'script';
-  if (clean === '/privacy') return 'privacy';
-  if (clean === '/terms') return 'terms';
-  return '404';
-}
-
-function getPathFromView(view) {
-  switch (view) {
-    case 'landing': return '/';
-    case 'hub': return '/hub';
-    case 'research': return '/research';
-    case 'script': return '/script';
-    case 'privacy': return '/privacy';
-    case 'terms': return '/terms';
-    default: return '/';
-  }
-}
+const TITLES = {
+  landing: 'CricScript AI — Cinematic Cricket Research & Scriptwriting Studio',
+  hub: 'Studio — CricScript AI',
+  research: 'Research Desk — CricScript AI',
+  script: 'Script Studio — CricScript AI',
+  privacy: 'Privacy Policy — CricScript AI',
+  terms: 'Terms — CricScript AI',
+  404: 'Page not found — CricScript AI',
+};
 
 export default function App() {
-  const [currentView, setCurrentView] = useState(() => getViewFromPath());
+  const [currentView, setCurrentView] = useState(() => getViewFromPath(window.location.pathname));
+  const isCheckingAuth = useAuthStore((s) => s.isCheckingAuth);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const access = resolveAccess(currentView, { isCheckingAuth, isAuthenticated });
 
   useEffect(() => {
-    const handlePopState = () => {
-      setCurrentView(getViewFromPath());
-    };
+    const { hydrate, setAuthError } = useAuthStore.getState();
+    const message = readAuthError(window.location.search);
+    if (message) {
+      setAuthError(message);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    hydrate();
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => setCurrentView(getViewFromPath(window.location.pathname));
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    document.title = TITLES[currentView];
+  }, [currentView]);
+
   const navigateTo = (view) => {
     const targetPath = getPathFromView(view);
-    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
-      window.history.pushState(null, '', targetPath);
-    }
+    if (window.location.pathname !== targetPath) window.history.pushState(null, '', targetPath);
     setCurrentView(view);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const goHome = () => navigateTo('landing');
+  const goHub = () => navigateTo('hub');
+
+  const renderView = () => {
+    if (access !== 'view') return <SignInGate view={currentView} isChecking={access === 'checking'} onBack={goHome} />;
+    switch (currentView) {
+      case 'landing':
+        return <LandingView onNavigate={navigateTo} />;
+      case 'hub':
+        return <EngineHubView onBack={goHome} onSelectEngine={navigateTo} onNavigateLegal={navigateTo} onSignedOut={goHome} />;
+      case 'research':
+        return <ResearchWorkspaceView onBack={goHub} onNavigateLegal={navigateTo} onSignedOut={goHome} />;
+      case 'script':
+        return <ScriptWorkspaceView onBack={goHub} onNavigateLegal={navigateTo} onSignedOut={goHome} />;
+      case 'privacy':
+        return <PrivacyPolicyView onBack={goHome} />;
+      case 'terms':
+        return <TermsView onBack={goHome} />;
+      default:
+        return <NotFoundView onGoHome={goHome} />;
     }
   };
 
   return (
     <ThemeProvider>
-      <div className="min-h-screen bg-theme-app text-theme-primary selection:bg-[#D91F2B]/20 selection:text-white transition-colors">
-        <AnimatePresence mode="wait" initial={false}>
-          {currentView === 'landing' && (
-            <motion.div
-              key="landing"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <LandingView
-                onContinue={() => navigateTo('hub')}
-                onNavigateLegal={(view) => navigateTo(view)}
-              />
-            </motion.div>
-          )}
-
-          {currentView === 'hub' && (
-            <motion.div
-              key="hub"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <EngineHubView
-                onBack={() => navigateTo('landing')}
-                onSelectEngine={(engineKey) => {
-                  if (engineKey === 'research') {
-                    navigateTo('research');
-                  } else if (engineKey === 'script') {
-                    navigateTo('script');
-                  }
-                }}
-                onNavigateLegal={(view) => navigateTo(view)}
-              />
-            </motion.div>
-          )}
-
-          {currentView === 'research' && (
-            <motion.div
-              key="research"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <ResearchWorkspaceView
-                onBack={() => navigateTo('hub')}
-                onNavigateLegal={(view) => navigateTo(view)}
-              />
-            </motion.div>
-          )}
-
-          {currentView === 'script' && (
-            <motion.div
-              key="script"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <ScriptWorkspaceView
-                onBack={() => navigateTo('hub')}
-                onNavigateLegal={(view) => navigateTo(view)}
-              />
-            </motion.div>
-          )}
-
-          {currentView === 'privacy' && (
-            <motion.div
-              key="privacy"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <PrivacyPolicyView onBack={() => navigateTo('landing')} />
-            </motion.div>
-          )}
-
-          {currentView === 'terms' && (
-            <motion.div
-              key="terms"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <TermsView onBack={() => navigateTo('landing')} />
-            </motion.div>
-          )}
-
-          {currentView === '404' && (
-            <motion.div
-              key="404"
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.2 }}
-            >
-              <NotFoundView onGoHome={() => navigateTo('landing')} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <MotionConfig reducedMotion="user">
+        <a href="#main" className="skip-link">Skip to main content</a>
+        <div className="min-h-screen bg-theme-app text-theme-primary selection:bg-brand selection:text-white transition-colors">
+          <motion.div
+            key={access === 'view' ? currentView : `gate-${currentView}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18 }}
+          >
+            {renderView()}
+          </motion.div>
+        </div>
+        {access !== 'gate' && <AuthNotice />}
+      </MotionConfig>
     </ThemeProvider>
   );
 }

@@ -31,7 +31,8 @@ export const requestLogger = (req, res, next) => {
       timestamp: new Date().toISOString(),
       requestId,
       method: req.method,
-      path: req.originalUrl || req.url,
+      // Query strings are dropped: the OAuth callback carries a one-time code in its URL.
+      path: (req.originalUrl || req.url).split('?')[0],
       status: res.statusCode,
       durationMs: +durationMs.toFixed(2),
       ip: req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress,

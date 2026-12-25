@@ -9,6 +9,8 @@
 //   3. Append functionResponses and repeat until Gemini answers without tool calls,
 //      or MAX_AGENT_STEPS / the run deadline is hit (then a final tool-less turn is forced).
 
+import { GEMINI_OUTPUT_CONFIG } from '../utils/geminiModels.js';
+
 export const MAX_AGENT_STEPS = 8;
 const DEFAULT_MAX_TOOL_CALLS = 16;
 const DEFAULT_MAX_QUEUED_MUTATIONS = 3;
@@ -125,7 +127,7 @@ export async function runAgentLoop({
   const baseConfig = {
     systemInstruction,
     temperature,
-    maxOutputTokens: 4096,
+    ...GEMINI_OUTPUT_CONFIG,
     tools: functionDeclarations.length ? [{ functionDeclarations }] : undefined,
   };
 

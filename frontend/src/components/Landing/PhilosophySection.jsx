@@ -1,88 +1,36 @@
-import { useRef } from 'react';
-import { motion, useInView } from 'framer-motion';
+import { motion } from 'framer-motion';
+import MatteImage from '../ui/MatteImage';
 
-const PHILOSOPHY_VIDEO_URL =
-  'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260307_083826_e938b29f-a43a-41ec-a153-3d4730578ab8.mp4';
+const STEPS = [
+  { title: 'Research with receipts', text: 'Facts come from live searches, and the dossier lists the articles they came from so you can check them before you record.' },
+  { title: 'Write for the ear', text: 'Short lines, Hinglish phrasing and marked pauses. The script is built to be spoken, not read.' },
+  { title: 'Approve every save', text: 'Ask for your script in Google Docs and you see exactly what will be written first. Nothing changes until you say yes.' },
+];
 
 export default function PhilosophySection() {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: '-100px' });
-
   return (
-    <section id="philosophy" className="bg-theme-app py-28 md:py-40 px-6 overflow-hidden transition-colors">
-      <div ref={ref} className="max-w-6xl mx-auto">
-        
-        {/* Heading */}
-        <motion.h2
-          initial={{ opacity: 0, y: 40 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.8 }}
-          className="text-5xl md:text-7xl lg:text-8xl text-theme-primary tracking-tight mb-16 md:mb-24 font-display"
-        >
-          Investigation{' '}
-          <span className="font-serif italic text-theme-muted">x</span>{' '}
-          Cadence
-        </motion.h2>
-
-        {/* Two-Column Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12 items-center">
-          
-          {/* Left Video */}
-          <motion.div
-            initial={{ opacity: 0, x: -40 }}
-            animate={isInView ? { opacity: 1, x: 0 } : {}}
-            transition={{ duration: 0.8, delay: 0.1 }}
-            className="rounded-3xl overflow-hidden aspect-[4/3] border border-theme-subtle shadow-theme-card relative"
-          >
-            <video
-              src={PHILOSOPHY_VIDEO_URL}
-              muted
-              autoPlay
-              loop
-              playsInline
-              preload="auto"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
-          </motion.div>
-
-          {/* Right Text Blocks */}
-          <motion.div
-            initial={{ opacity: 0, x: 40 }}
-            animate={isInView ? { opacity: 1, x: 0 } : {}}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            className="space-y-8"
-          >
-            {/* Block 1 */}
-            <div>
-              <p className="text-emerald-600 dark:text-emerald-400 text-xs tracking-widest uppercase font-semibold mb-4">
-                Ground-Truth Fact Synthesis
-              </p>
-              <p className="text-theme-secondary text-base md:text-lg leading-relaxed">
-                Every meaningful cricket documentary begins at the intersection of unassailable statistical truth
-                and breathless acoustic cadence. We operate at that exact crossroads, turning dry scorecards into
-                palpable human drama.
-              </p>
-            </div>
-
-            {/* Divider */}
-            <div className="w-full h-px bg-theme-medium" />
-
-            {/* Block 2 */}
-            <div>
-              <p className="text-emerald-600 dark:text-emerald-400 text-xs tracking-widest uppercase font-semibold mb-4">
-                Shape the Narrative
-              </p>
-              <p className="text-theme-secondary text-base md:text-lg leading-relaxed">
-                We believe that legendary scripts emerge when tactical facts meet directorial precision.
-                Our research agent unearths the overlooked turning points — the pitch deterioration,
-                the bowler's pre-series fatigue, the obscure laws, and the authentic press conference admissions.
-              </p>
-            </div>
-          </motion.div>
-
-        </div>
-
+    <section id="method" aria-labelledby="method-title" className="scroll-mt-16 relative overflow-hidden border-t border-theme-subtle bg-theme-card">
+      <MatteImage src="/images/cricket/stadium-modi.jpg" position="50% 60%" fade={['left']} className="left-[45%] hidden lg:block" />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
+        <h2 id="method-title" className="font-cricket-title text-[clamp(2.4rem,6vw,4.5rem)] leading-none max-w-2xl">From archive to microphone</h2>
+        <ol className="mt-12 max-w-xl space-y-10">
+          {STEPS.map((s, i) => (
+            <motion.li
+              key={s.title}
+              initial={{ opacity: 0, x: -16 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true, margin: '-60px' }}
+              transition={{ duration: 0.4, delay: i * 0.08 }}
+              className="grid grid-cols-[3.5rem_1fr] gap-4"
+            >
+              <span className="font-cricket-title text-5xl leading-none text-ink-red" aria-hidden="true">{i + 1}</span>
+              <div>
+                <h3 className="text-xl font-bold text-theme-primary">{s.title}</h3>
+                <p className="mt-2 text-base leading-relaxed text-theme-secondary">{s.text}</p>
+              </div>
+            </motion.li>
+          ))}
+        </ol>
       </div>
     </section>
   );

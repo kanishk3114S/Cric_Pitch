@@ -4,7 +4,8 @@
 // Each entry holds an ordered queue of pending MCP tool calls plus serialized agent
 // state. Tokens are 192-bit random, single-use, and expire after a TTL. Entries are
 // removed atomically when taken, so a double-clicked "Approve" can never execute a
-// change twice.
+// change twice. Every entry belongs to the Google account (`ownerSub`) whose prompt created
+// it; docsActionGate.js refuses anyone else.
 //
 // NOTE: in-memory by design (CricPitch is a stateless single-instance service). If the
 // backend is ever scaled horizontally, swap this module for a shared store (e.g. Redis).
@@ -13,6 +14,7 @@ import crypto from 'crypto';
 
 export const CONFIRMATION_TTL_MS = 15 * 60 * 1000;
 const MAX_ENTRIES = 200;
+const MAX_ENTRIES_PER_OWNER = 20;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
 const entries = new Map();
@@ -45,15 +47,23 @@ function newToken() {
  * @param {object} params
  * @param {Array<object>} params.actions - pending actions (toolName, args, preview, ...)
  * @param {object} params.state - serialized agent state (agent, topic, summary, trace)
+ * @param {string} params.ownerSub - Google account ID that may resolve this entry
  * @param {number} [params.ttlMs]
  * @returns {{ token: string, expiresAt: number }}
  */
-export function savePendingActions({ actions, state, ttlMs = CONFIRMATION_TTL_MS }) {
+export function savePendingActions({ actions, state, ownerSub, ttlMs = CONFIRMATION_TTL_MS }) {
   if (!Array.isArray(actions) || actions.length === 0) {
     throw new Error('savePendingActions requires at least one action.');
   }
+  if (typeof ownerSub !== 'string' || !ownerSub) {
+    throw new Error('savePendingActions requires the ownerSub of the signed-in user.');
+  }
   ensureSweeper();
   sweepExpired();
+
+  // One busy account evicts its own oldest entries, never other people's.
+  const own = [...entries].filter(([, e]) => e.ownerSub === ownerSub).map(([key]) => key);
+  while (own.length >= MAX_ENTRIES_PER_OWNER) entries.delete(own.shift());
 
   // Bound memory: evict the oldest entries first.
   while (entries.size >= MAX_ENTRIES) {
@@ -67,6 +77,7 @@ export function savePendingActions({ actions, state, ttlMs = CONFIRMATION_TTL_MS
   entries.set(token, {
     actions: actions.map((a) => structuredClone(a)),
     state: structuredClone(state || {}),
+    ownerSub,
     createdAt: now,
     expiresAt,
   });
@@ -94,7 +105,7 @@ export function restorePendingActions(token, entry) {
   return true;
 }
 
-/** Non-destructive lookup (for diagnostics/tests). */
+/** Non-destructive lookup (ownership checks, diagnostics, tests). */
 export function peekPendingActions(token) {
   const entry = entries.get(token);
   if (!entry || entry.expiresAt <= Date.now()) return null;

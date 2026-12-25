@@ -46,7 +46,7 @@ export default function NotFoundView({ onGoHome }) {
       </div>
 
       {/* ── Main Error Block ── */}
-      <main className="relative z-10 max-w-2xl mx-auto w-full text-center my-auto py-12">
+      <main id="main" tabIndex={-1} className="relative z-10 max-w-2xl mx-auto w-full text-center my-auto py-12">
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -55,12 +55,12 @@ export default function NotFoundView({ onGoHome }) {
         >
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-theme-elevated border border-[#D91F2B]/30 text-xs font-mono font-bold tracking-wider uppercase text-white shadow-md">
-            <Compass className="w-4 h-4 text-[#D91F2B]" />
+            <Compass className="w-4 h-4 text-ink-red" />
             <span>404 • OUTSIDE OFF-STUMP</span>
           </div>
 
           {/* Big Number */}
-          <h1 className="text-7xl sm:text-9xl font-cricket-title tracking-wider text-[#D91F2B] leading-none">
+          <h1 className="text-7xl sm:text-9xl font-cricket-title tracking-wider text-ink-red leading-none">
             404
           </h1>
 

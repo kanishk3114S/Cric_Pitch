@@ -101,14 +101,14 @@ describe('Google Docs MCP server over MCP protocol (in-memory transport, mocked 
   });
 
   it('executes a read tool end-to-end and returns parsed JSON', async () => {
-    const res = await callDocsTool('gdocs_list_docs', { query: 'Stokes' });
+    const res = await callDocsTool('gdocs_list_docs', { query: 'Stokes' }, { auth: { accessToken: 'token-a' } });
     assert.equal(res.count, 1);
     assert.equal(res.documents[0].documentId, DOC_ID);
     assert.match(res.documents[0].url, /docs\.google\.com\/document\/d\//);
   });
 
   it('surfaces validation failures as classified DocsToolError (400)', async () => {
-    await assert.rejects(() => callDocsTool('gdocs_read_doc', { documentId: 'bad id!' }), (err) => {
+    await assert.rejects(() => callDocsTool('gdocs_read_doc', { documentId: 'bad id!' }, { auth: { accessToken: 'token-a' } }), (err) => {
       assert.equal(err.name, 'DocsToolError');
       assert.equal(err.statusCode, 400);
       assert.equal(err.provider, 'google');

@@ -1,8 +1,8 @@
 // middleware/rateLimiter.js
-// Provides tiered IP rate limiting for anonymous public API endpoints.
+// Provides tiered rate limiting: per Google account once signed in, per IP otherwise.
 // Protects expensive LLM synthesis, web research, and PDF generation from automated abuse.
 
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 
 const createRateLimiter = ({ windowMs, max, message, actionHint }) => {
   return rateLimit({
@@ -10,6 +10,9 @@ const createRateLimiter = ({ windowMs, max, message, actionHint }) => {
     max,
     standardHeaders: true, // Return standard `RateLimit-*` headers
     legacyHeaders: false,  // Disable deprecated `X-RateLimit-*` headers
+    // Limiters mounted after requireAuth count per account, so people sharing an IP do
+    // not use up each other's allowance and switching IP does not reset it.
+    keyGenerator: (req) => (req.user?.sub ? `user:${req.user.sub}` : ipKeyGenerator(req.ip)),
     statusCode: 429,
     handler: (req, res /*, next, options */) => {
       res.status(429).json({
@@ -44,33 +47,44 @@ export const globalLimiter = createRateLimiter({
 
 /**
  * 2. AI Synthesis Limiter: Protects high-cost external LLM & multi-hop research endpoints
- * Limit: 15 generations per 15 minutes per IP
+ * Limit: 15 generations per 15 minutes per account
  */
 export const aiGenerationLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 15,
-  message: 'Documentary AI generation rate limit reached for this IP.',
+  message: 'Documentary AI generation rate limit reached for this account.',
   actionHint: 'To prevent resource exhaustion, generations are limited to 15 per 15-minute window. Please wait before generating another script or research dossier.',
 });
 
 /**
  * 3. PDF Export Limiter: Protects memory & CPU intensive PDF streaming
- * Limit: 30 PDF downloads per 15 minutes per IP
+ * Limit: 30 PDF downloads per 15 minutes per account
  */
 export const pdfExportLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 30,
-  message: 'PDF export rate limit reached for this IP.',
+  message: 'PDF export rate limit reached for this account.',
   actionHint: 'Please wait a few minutes before downloading additional PDF briefs.',
 });
 
 /**
  * 4. Google Docs Confirmation Limiter: protects approve/skip of pending Docs changes
- * Limit: 40 confirmations per 15 minutes per IP
+ * Limit: 40 confirmations per 15 minutes per account
  */
 export const docsConfirmLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 40,
-  message: 'Google Docs confirmation rate limit reached for this IP.',
+  message: 'Google Docs confirmation rate limit reached for this account.',
   actionHint: 'Please wait a few minutes before approving or skipping more Google Docs changes.',
+});
+
+/**
+ * 5. Sign-in Limiter: protects the OAuth redirect, callback and logout
+ * Limit: 40 requests per 15 minutes per IP
+ */
+export const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: 'Too many sign-in attempts from your network.',
+  actionHint: 'Please wait a few minutes before signing in again.',
 });

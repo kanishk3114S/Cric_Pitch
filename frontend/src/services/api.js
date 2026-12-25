@@ -17,12 +17,25 @@ const BASE_URL = isExternalHttps
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 120000, // 2-minute generous timeout for deep LLM synthesis
+  withCredentials: true, // the session lives in an HttpOnly cookie
+  headers: { 'X-Requested-With': 'XMLHttpRequest' }, // required by the backend CSRF guard
 });
 
 // Agentic runs (tool loop + Google Docs MCP + synthesis) can take longer than a
 // single deterministic synthesis, so generation endpoints get a wider window.
 export const GENERATION_TIMEOUT_MS = 240000;
 export const CONFIRM_TIMEOUT_MS = 60000;
+
+// Errors that signing in again fixes, and errors that granting Docs access fixes.
+const SIGN_IN_ERRORS = new Set(['AUTH_REQUIRED', 'AUTH_EXPIRED']);
+const DOCS_ACCESS_ERRORS = new Set(['GOOGLE_DOCS_AUTH_REQUIRED', 'GOOGLE_AUTH_EXPIRED']);
+const NOT_RETRYABLE = new Set([
+  'QUOTA_EXHAUSTED', 'AUTH_FAILURE', 'VALIDATION_ERROR', 'FORBIDDEN', 'CONFIRMATION_FORBIDDEN', 'CSRF_REJECTED',
+  ...SIGN_IN_ERRORS, ...DOCS_ACCESS_ERRORS,
+]);
+
+export const needsSignIn = (error) => SIGN_IN_ERRORS.has(error?.errorType);
+export const needsDocsAccess = (error) => DOCS_ACCESS_ERRORS.has(error?.errorType);
 
 function classifyFallbackErrorType(statusCode, message = '') {
   const lower = message.toLowerCase();
@@ -67,7 +80,14 @@ function getFallbackActionHint(errorType, _statusCode) {
     case 'VALIDATION_ERROR':
       return 'Check the required topic input and ensure parameters are valid before submitting.';
     case 'GOOGLE_AUTH_EXPIRED':
-      return 'The Google OAuth refresh token expired or was revoked. Generate a new GOOGLE_REFRESH_TOKEN in backend/.env.';
+      return 'Choose "Grant Docs Access" to reconnect your Google account, then try again.';
+    case 'AUTH_REQUIRED':
+    case 'AUTH_EXPIRED':
+      return 'Sign in with Google to continue. Your prompt is kept.';
+    case 'GOOGLE_DOCS_AUTH_REQUIRED':
+      return 'Grant access to Google Docs and Drive to continue. Your prompt is kept.';
+    case 'CONFIRMATION_FORBIDDEN':
+      return 'Sign in with the Google account that requested this change.';
     case 'GOOGLE_DOC_NOT_FOUND':
       return 'The Google Doc could not be found. Check the title in your prompt.';
     case 'CONFIRMATION_EXPIRED':
@@ -83,7 +103,7 @@ export function normalizeApiError(error) {
     const statusCode = error.response.status || data.statusCode || 500;
     const rawMessage = data.error || data.message || error.message || 'Server error';
     const errorType = data.errorType || classifyFallbackErrorType(statusCode, rawMessage);
-    const retryable = data.retryable !== undefined ? data.retryable : (errorType !== 'QUOTA_EXHAUSTED' && errorType !== 'AUTH_FAILURE' && errorType !== 'VALIDATION_ERROR');
+    const retryable = data.retryable !== undefined ? data.retryable : !NOT_RETRYABLE.has(errorType);
     const actionHint = data.actionHint || getFallbackActionHint(errorType, statusCode);
 
     const norm = new Error(rawMessage);
@@ -131,6 +151,36 @@ export function normalizeApiError(error) {
   return norm;
 }
 
+// ── Authentication ─────────────────────────────────────────────────────────
+
+/** Current user, or null when signed out. Never contains tokens. */
+export const fetchCurrentUser = async () => {
+  try {
+    const { data } = await api.get('/auth/me', { timeout: 20000 });
+    return data?.authenticated && data.user ? data.user : null;
+  } catch (err) {
+    throw normalizeApiError(err);
+  }
+};
+
+export const logoutUser = async () => {
+  try {
+    await api.post('/auth/logout', {}, { timeout: 20000 });
+  } catch (err) {
+    throw normalizeApiError(err);
+  }
+};
+
+/**
+ * URL that starts Google sign-in (a full-page navigation, not an XHR).
+ * @param {{ redirectTo?: string, connectDocs?: boolean }} [options]
+ */
+export function getGoogleSignInUrl({ redirectTo = '/hub', connectDocs = false } = {}) {
+  const params = new URLSearchParams({ redirectTo });
+  if (connectDocs) params.set('mode', 'connect-docs');
+  return `${BASE_URL}/auth/google?${params}`;
+}
+
 // ── Research API calls ─────────────────────────────────────────────────────
 
 /**
@@ -151,6 +201,14 @@ export const exportToPDF = async (dossier) => {
   try {
     return await api.post('/research/export-pdf', { dossier }, { responseType: 'blob' });
   } catch (err) {
+    // With responseType 'blob' the JSON error body arrives as a Blob too.
+    if (err.response?.data instanceof Blob) {
+      try {
+        err.response.data = JSON.parse(await err.response.data.text());
+      } catch {
+        err.response.data = { message: 'The PDF could not be created.' };
+      }
+    }
     throw normalizeApiError(err);
   }
 };

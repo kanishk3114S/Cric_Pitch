@@ -210,7 +210,7 @@ describe('Script Agent: agent-calls-agent (runResearchAgent tool) + Docs gate', 
     ]);
 
     const result = await runAgenticScript(
-      { topic: 'Research Kohli 82* MCG, write a Hinglish script and post it to Google Docs', keyPoints: [] },
+      { user: { sub: 'google-user-a' }, topic: 'Research Kohli 82* MCG, write a Hinglish script and post it to Google Docs', keyPoints: [] },
       {
         caller,
         docsToolsProvider: provider,
@@ -263,7 +263,7 @@ describe('Script Agent: agent-calls-agent (runResearchAgent tool) + Docs gate', 
       textTurn('{"scriptTopic":"Kohli","needsScript":false,"summary":"Queued trash."}'),
     ]);
     const result = await runAgenticScript(
-      { topic: "Delete my 'Kohli Research' doc" },
+      { user: { sub: 'google-user-a' }, topic: "Delete my 'Kohli Research' doc" },
       {
         caller,
         docsToolsProvider: provider,
@@ -293,7 +293,7 @@ describe('Research Agent: agentic mode', () => {
     ]);
 
     const result = await runAgenticResearch(
-      { topic: '2019 WC Final overthrow — save research to Google Docs', preContext: ['Guptill throw'], researchLength: 300 },
+      { user: { sub: 'google-user-a' }, topic: '2019 WC Final overthrow — save research to Google Docs', preContext: ['Guptill throw'], researchLength: 300 },
       { caller, registry, docsToolsProvider: provider, synthesize: async (_s, user) => { synthPrompt = user; return { synthesizedReport: { executiveSummary: 'Six runs awarded.' } }; } }
     );
 
@@ -317,7 +317,7 @@ describe('Research Agent: agentic mode', () => {
     ]);
 
     const result = await runAgenticResearch(
-      { topic: 'Ben Stokes 135* Headingley', preContext: ['Jack Leach', 'Save the final dossier to a new Google Doc'], researchLength: 300 },
+      { user: { sub: 'google-user-a' }, topic: 'Ben Stokes 135* Headingley', preContext: ['Jack Leach', 'Save the final dossier to a new Google Doc'], researchLength: 300 },
       { caller, registry, docsToolsProvider: provider, synthesize: async () => ({ synthesizedReport: { executiveSummary: 'Stokes hit 135*.' } }) }
     );
 
@@ -335,7 +335,7 @@ describe('Research Agent: agentic mode', () => {
     const { provider } = fakeDocsProvider();
     const caller = scriptedCaller([textTurn('{"needsDossier":true,"summary":"Done."}')]);
     const result = await runAgenticResearch(
-      { topic: 'Ben Stokes 135* Headingley', preContext: ['Append the new findings to my existing Google Doc on this topic'], researchLength: 300 },
+      { user: { sub: 'google-user-a' }, topic: 'Ben Stokes 135* Headingley', preContext: ['Append the new findings to my existing Google Doc on this topic'], researchLength: 300 },
       { caller, registry, docsToolsProvider: provider, synthesize: async () => ({ synthesizedReport: { executiveSummary: 'x' } }) }
     );
     assert.equal(result.pendingConfirmation, null);

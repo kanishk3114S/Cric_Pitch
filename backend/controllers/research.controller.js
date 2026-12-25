@@ -8,6 +8,7 @@ import { AppError } from '../utils/AppError.js';
 import { detectDocsIntent, stripDocsInstructions, partitionDocsLines } from '../agents/docsIntent.js';
 import { buildDeterministicAgentSummary } from '../agents/agentRun.js';
 import { isGoogleDocsConfigured } from '../mcp/mcpClient.js';
+import { assertDocsAuthorization } from '../middleware/auth.js';
 
 const DOCS_NOT_CONFIGURED_NOTICE =
   'Your prompt asked for a Google Docs action, but Google Docs integration is not configured on the server. The dossier was generated locally only.';
@@ -59,12 +60,17 @@ export const generateResearch = async (req, res, next) => {
       });
     }
 
+    // Ask for Docs permission before spending a long agent run on a request that needs it.
+    if (intent.requested && isGoogleDocsConfigured()) assertDocsAuthorization(req);
+
     // ── Agentic path: Gemini tool loop + Google Docs MCP + confirmation gate ──
     console.log(`🤖 Agentic research started [Req: ${req.id || 'direct'}]: "${options.topic}"`);
     const result = await runAgenticResearch({
       ...options,
       agentPrompt: agentPrompt || '',
       docsRequested: intent.requested,
+      user: req.user,
+      docsAuth: req.docsCredentials,
     });
 
     res.status(200).json({

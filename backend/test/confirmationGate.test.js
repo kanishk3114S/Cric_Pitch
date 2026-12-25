@@ -21,6 +21,10 @@ const { __clearConfirmationStore, savePendingActions, peekPendingActions, sweepE
 const { classifyError } = await import('../middleware/errorClassifier.js');
 const { validateConfirmActionInput, validateResearchInput, validateScriptInput } = await import('../middleware/validator.js');
 const { makeDoc, createMockGoogle } = await import('./helpers/mockGoogle.js');
+const { authHeaders } = await import('./helpers/authSession.js');
+
+const OWNER = { sub: 'google-user-a' };
+const docsAuth = { accessToken: 'test-access-token-a' };
 
 const DOC_ID = 'stokesDoc_ABCDEFGHIJ';
 const stokesDoc = () => makeDoc(DOC_ID, 'Stokes Script', [
@@ -179,46 +183,46 @@ describe('Confirmation gate: approve / reject semantics', () => {
   const action = (overrides = {}) => ({ toolName: 'gdocs_delete_doc', operationType: 'DELETE_DOC', isDestructive: true, documentId: DOC_ID, targetDocTitle: 'Stokes Script', args: { documentId: DOC_ID }, preview: {}, ...overrides });
 
   it('reject discards the change without calling MCP', async () => {
-    const { token } = savePendingActions({ actions: [action()], state: { agent: 'script' } });
+    const { token } = savePendingActions({ ownerSub: OWNER.sub, actions: [action()], state: { agent: 'script' } });
     let called = 0;
-    const res = await resolveConfirmation({ token, approved: false, callTool: async () => { called++; } });
+    const res = await resolveConfirmation({ user: OWNER, token, approved: false, callTool: async () => { called++; } });
     assert.equal(called, 0);
     assert.equal(res.executed, false);
     assert.equal(peekPendingActions(token), null);
   });
 
   it('approve executes exactly once; replaying the token fails with CONFIRMATION_NOT_FOUND', async () => {
-    const { token } = savePendingActions({ actions: [action()], state: {} });
+    const { token } = savePendingActions({ ownerSub: OWNER.sub, actions: [action()], state: {} });
     const calls = [];
     const callTool = async (name, args) => { calls.push({ name, args }); return { documentId: DOC_ID, title: 'Stokes Script', url: 'https://docs.google.com/document/d/x/edit', message: 'Moved to Trash' }; };
-    const res = await resolveConfirmation({ token, approved: true, callTool });
+    const res = await resolveConfirmation({ user: OWNER, token, approved: true, callTool });
     assert.equal(res.executed, true);
     assert.equal(res.docUrl, null, 'no "open" link for trashed docs');
     assert.deepEqual(calls, [{ name: 'gdocs_delete_doc', args: { documentId: DOC_ID } }]);
-    await assert.rejects(() => resolveConfirmation({ token, approved: true, callTool }), (e) => e.code === 'CONFIRMATION_NOT_FOUND' && e.statusCode === 404);
+    await assert.rejects(() => resolveConfirmation({ user: OWNER, token, approved: true, callTool }), (e) => e.code === 'CONFIRMATION_NOT_FOUND' && e.statusCode === 404);
     assert.equal(calls.length, 1);
   });
 
   it('restores the pending change when execution fails so the user can retry or skip', async () => {
-    const { token } = savePendingActions({ actions: [action()], state: {} });
-    await assert.rejects(() => resolveConfirmation({ token, approved: true, callTool: async () => { throw Object.assign(new Error('Google Docs gdocs_delete_doc failed: quota'), { statusCode: 429, provider: 'google' }); } }));
+    const { token } = savePendingActions({ ownerSub: OWNER.sub, actions: [action()], state: {} });
+    await assert.rejects(() => resolveConfirmation({ user: OWNER, token, approved: true, callTool: async () => { throw Object.assign(new Error('Google Docs gdocs_delete_doc failed: quota'), { statusCode: 429, provider: 'google' }); } }));
     assert.ok(peekPendingActions(token), 'entry restored after failure');
   });
 
   it('chains multiple queued mutations through nextConfirmation tokens', async () => {
-    const { token } = savePendingActions({ actions: [action({ toolName: 'gdocs_create_doc', operationType: 'CREATE', isDestructive: false, args: { title: 'A', content: 'x' } }), action()], state: {} });
+    const { token } = savePendingActions({ ownerSub: OWNER.sub, actions: [action({ toolName: 'gdocs_create_doc', operationType: 'CREATE', isDestructive: false, args: { title: 'A', content: 'x' } }), action()], state: {} });
     const callTool = async () => ({ documentId: 'newDoc_1234567890', title: 'A', url: 'https://docs.google.com/document/d/newDoc_1234567890/edit', message: 'Created' });
-    const first = await resolveConfirmation({ token, approved: true, callTool });
+    const first = await resolveConfirmation({ user: OWNER, token, approved: true, callTool });
     assert.equal(first.docUrl, 'https://docs.google.com/document/d/newDoc_1234567890/edit');
     assert.equal(first.nextConfirmation.operationType, 'DELETE_DOC');
     assert.equal(first.nextConfirmation.queueLength, 1);
-    const second = await resolveConfirmation({ token: first.nextConfirmation.confirmationToken, approved: false, callTool });
+    const second = await resolveConfirmation({ user: OWNER, token: first.nextConfirmation.confirmationToken, approved: false, callTool });
     assert.equal(second.executed, false);
     assert.equal(second.nextConfirmation, null);
   });
 
   it('expires entries after the TTL', () => {
-    const { token } = savePendingActions({ actions: [action()], state: {}, ttlMs: 1 });
+    const { token } = savePendingActions({ ownerSub: OWNER.sub, actions: [action()], state: {}, ttlMs: 1 });
     sweepExpired(Date.now() + 10);
     assert.equal(peekPendingActions(token), null);
   });
@@ -253,7 +257,7 @@ describe('POST /api/v1/agent/confirm-action (Express → gate → MCP protocol �
 
   const post = (body) => fetch(`${baseUrl}/api/v1/agent/confirm-action`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(body),
   });
 
@@ -276,7 +280,7 @@ describe('POST /api/v1/agent/confirm-action (Express → gate → MCP protocol �
   it('rejecting never touches Google Docs', async () => {
     const { pendingConfirmation } = await createPendingConfirmation({
       queued: [{ name: 'gdocs_delete_range', args: { documentId: DOC_ID, sectionHeading: 'outro' } }],
-      generatedMarkdown: null, outputLabel: 'script', defaultTitle: 'x', state: { agent: 'script' },
+      generatedMarkdown: null, outputLabel: 'script', defaultTitle: 'x', state: { agent: 'script' }, ownerSub: OWNER.sub, docsAuth,
     });
     assert.equal(pendingConfirmation.operationType, 'DELETE_CONTENT');
     const before = mock.calls.batchUpdate.length;
@@ -290,7 +294,7 @@ describe('POST /api/v1/agent/confirm-action (Express → gate → MCP protocol �
   it('approving executes the queued MCP tool call and returns the doc link', async () => {
     const { pendingConfirmation } = await createPendingConfirmation({
       queued: [{ name: 'gdocs_create_doc', args: { insertGeneratedOutput: true } }],
-      generatedMarkdown: '# Kohli 82*\nSochiye zara...', outputLabel: 'script', defaultTitle: 'Kohli 82* — Hinglish Script', state: { agent: 'script' },
+      generatedMarkdown: '# Kohli 82*\nSochiye zara...', outputLabel: 'script', defaultTitle: 'Kohli 82* — Hinglish Script', state: { agent: 'script' }, ownerSub: OWNER.sub, docsAuth,
     });
     assert.equal(mock.calls.docsCreate.length, 0, 'nothing created before approval');
 
@@ -311,16 +315,16 @@ describe('POST /api/v1/agent/confirm-action (Express → gate → MCP protocol �
   it('reports googleDocsMcp status in /api/v1/ready', async () => {
     const res = await fetch(`${baseUrl}/api/v1/ready`);
     const body = await res.json();
-    assert.ok(['configured', 'missing_optional'].includes(body.checks.googleDocsMcp));
+    assert.ok(['ready', 'missing_oauth_client'].includes(body.checks.googleDocsMcp));
   });
 });
 
 describe('Error classification for Google OAuth / Docs failures', () => {
-  it('classifies invalid_grant as GOOGLE_AUTH_EXPIRED with a refresh-token hint', () => {
+  it('classifies invalid_grant as GOOGLE_AUTH_EXPIRED with a reconnect hint', () => {
     const c = classifyError(Object.assign(new Error('Google Docs gdocs_list_docs failed: invalid_grant: Token has been expired or revoked.'), { statusCode: 401, provider: 'google', reason: 'invalid_grant' }));
     assert.equal(c.errorType, 'GOOGLE_AUTH_EXPIRED');
     assert.equal(c.statusCode, 401);
-    assert.match(c.actionHint, /GOOGLE_REFRESH_TOKEN/);
+    assert.match(c.actionHint, /Grant Docs Access/);
   });
 
   it('classifies missing docs, permission and quota errors distinctly from Gemini errors', () => {

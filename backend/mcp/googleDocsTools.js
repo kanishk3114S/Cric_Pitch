@@ -135,6 +135,9 @@ export const toolDescriptions = {
 
 // ── Error normalization ────────────────────────────────────────────────────
 
+/** Belt and braces: no Google token may ever leave in an error message. */
+const redactTokens = (text) => text.replace(/\b(ya29\.|1\/\/)[\w.-]+/g, '[redacted]').replace(/Bearer\s+\S+/gi, 'Bearer [redacted]');
+
 /**
  * Converts googleapis / gaxios / OAuth errors into a compact, secret-free shape.
  */
@@ -169,7 +172,7 @@ export function normalizeGoogleError(err) {
     else status = 500;
   }
 
-  return { status, reason, message: String(message).slice(0, 500) };
+  return { status, reason, message: redactTokens(String(message)).slice(0, 500) };
 }
 
 export class ToolInputError extends Error {
@@ -258,7 +261,11 @@ export function createGoogleDocsHandlers({ docs, drive, defaultFolderId = '' }) 
       let usedScope = 'all';
       let files;
       if (folder && scope !== 'all') {
-        files = await run(true);
+        // The folder may live in someone else's Drive: Google answers 404 for this user.
+        files = await run(true).catch((err) => {
+          if (scope === 'auto' && normalizeGoogleError(err).status === 404) return [];
+          throw err;
+        });
         usedScope = 'folder';
         if (files.length === 0 && scope === 'auto') {
           files = await run(false);
@@ -311,7 +318,11 @@ export function createGoogleDocsHandlers({ docs, drive, defaultFolderId = '' }) 
           placedInFolder = targetFolder;
         } catch (err) {
           // The doc exists and is usable; folder placement is best-effort.
-          folderWarning = `Doc created but could not be moved into the Drive folder: ${normalizeGoogleError(err).message}`;
+          // A default folder this user cannot see is expected when several people use the app.
+          const google = normalizeGoogleError(err);
+          if (requestedFolder || google.status !== 404) {
+            folderWarning = `Doc created but could not be moved into the Drive folder: ${google.message}`;
+          }
         }
       }
 
@@ -555,6 +566,6 @@ export async function runDocsTool(handlers, name, rawArgs) {
   }
 }
 
-function toolError(error) {
+export function toolError(error) {
   return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error }) }] };
 }

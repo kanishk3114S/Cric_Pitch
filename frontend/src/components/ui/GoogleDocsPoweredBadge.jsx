@@ -39,21 +39,17 @@ export default function GoogleDocsPoweredBadge({ size = 'md', align = 'right', c
       <span
         tabIndex={0}
         aria-describedby={tooltipId}
-        className={`inline-flex items-center rounded-full border border-[#4285F4]/30 bg-[#4285F4]/10 text-[#1a56c4] [.dark_&]:text-[#8ab4f8] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#4285F4]/60 transition-colors hover:bg-[#4285F4]/15 ${
-          compact ? 'gap-1.5 pl-1.5 pr-1 py-0.5 text-[10px]' : 'gap-2 pl-2 pr-1.5 py-1 text-[11px]'
+        className={`inline-flex items-center rounded-full border border-[#4285F4]/30 bg-[#4285F4]/10 text-ink-docs font-semibold whitespace-nowrap select-none transition-colors hover:bg-[#4285F4]/15 ${
+          compact ? 'gap-1.5 pl-2 pr-1.5 py-1 text-xs' : 'gap-2 pl-2.5 pr-2 py-1.5 text-sm'
         }`}
       >
         <span className="relative inline-flex">
           <DocsEmblem className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
-          <span className="absolute -top-0.5 -right-0.5 flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          </span>
         </span>
         <span>Google Docs Powered</span>
         <span
-          className={`font-mono font-bold tracking-wider rounded-full bg-[#4285F4] text-white ${
-            compact ? 'text-[8px] px-1 py-px' : 'text-[9px] px-1.5 py-0.5'
+          className={`font-bold rounded-full bg-[#1a56c4] text-white ${
+            compact ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-1.5 py-0.5'
           }`}
         >
           MCP
@@ -63,7 +59,7 @@ export default function GoogleDocsPoweredBadge({ size = 'md', align = 'right', c
       <span
         id={tooltipId}
         role="tooltip"
-        className={`pointer-events-none absolute top-full mt-2 ${alignClass} z-50 w-64 rounded-xl border border-theme-medium bg-theme-elevated px-3 py-2 text-[11px] leading-relaxed text-theme-secondary shadow-lg opacity-0 translate-y-1 transition-all duration-150 group-hover/docs:opacity-100 group-hover/docs:translate-y-0 group-focus-within/docs:opacity-100 group-focus-within/docs:translate-y-0`}
+        className={`pointer-events-none absolute top-full mt-2 ${alignClass} z-50 w-64 rounded-xl border border-theme-medium bg-theme-elevated px-3.5 py-2.5 text-xs font-normal whitespace-normal leading-relaxed text-theme-secondary shadow-lg opacity-0 translate-y-1 transition-[opacity,transform] duration-150 group-hover/docs:opacity-100 group-hover/docs:translate-y-0 group-focus-within/docs:opacity-100 group-focus-within/docs:translate-y-0`}
       >
         {DOCS_BADGE_TOOLTIP}
       </span>

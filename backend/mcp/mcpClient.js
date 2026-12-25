@@ -2,9 +2,10 @@
 // Shared, lazily-connected MCP client for the Google Docs + Drive MCP server.
 //
 // - One singleton connection per backend process, created on first use.
-// - Spawns backend/mcp/googleDocsServer.js over stdio with ONLY the Google OAuth
-//   variables it needs (never the Gemini / Tavily / Pinecone keys).
-// - Degrades gracefully: when OAuth env vars are absent, Docs tools are simply
+// - Spawns backend/mcp/googleDocsServer.js over stdio with NO secrets in its environment.
+// - Every call carries the signed-in user's own access token in the MCP request `_meta`.
+//   The connection is shared; credentials never are.
+// - Degrades gracefully: when the OAuth client is not configured, Docs tools are simply
 //   unavailable and every non-Docs workflow keeps working.
 // - Auto-resets after a transport failure so the next call reconnects.
 
@@ -13,7 +14,9 @@ import { fileURLToPath } from 'url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { getSanitizedKey } from '../utils/env.js';
+import { AppError } from '../utils/AppError.js';
 import { mcpToolsToFunctionDeclarations } from './schemaConverter.js';
+import { DOCS_AUTH_META_KEY } from './googleDocsMcpServer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = path.join(__dirname, 'googleDocsServer.js');
@@ -23,7 +26,7 @@ const LIST_TIMEOUT_MS = 15000;
 export const READ_TOOL_TIMEOUT_MS = 30000;
 export const WRITE_TOOL_TIMEOUT_MS = 40000;
 
-const REQUIRED_ENV = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN'];
+const REQUIRED_ENV = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
 
 let clientPromise = null;
 let activeClient = null;
@@ -46,19 +49,19 @@ export class DocsToolError extends Error {
   }
 }
 
-/** True when all three OAuth variables are present (values are never exposed). */
+/** True when the OAuth client that users sign in with is configured. */
 export function isGoogleDocsConfigured() {
   return REQUIRED_ENV.every((k) => Boolean(getSanitizedKey(k)));
 }
 
 /** Readiness label used by GET /api/v1/ready. */
 export function getGoogleDocsStatus() {
-  return isGoogleDocsConfigured() ? 'configured' : 'missing_optional';
+  return isGoogleDocsConfigured() ? 'ready' : 'missing_oauth_client';
 }
 
 function notConfiguredError() {
   const err = new DocsToolError(
-    'Google Docs integration is not configured on the server (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN).',
+    'Google Docs integration is not configured on the server (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET).',
     { statusCode: 503, reason: 'GOOGLE_DOCS_NOT_CONFIGURED' }
   );
   err.code = 'GOOGLE_DOCS_NOT_CONFIGURED';
@@ -67,10 +70,8 @@ function notConfiguredError() {
 
 function createDefaultTransport() {
   const env = {};
-  for (const key of [...REQUIRED_ENV, 'GOOGLE_DRIVE_FOLDER_ID']) {
-    const value = getSanitizedKey(key);
-    if (value) env[key] = value;
-  }
+  const folderId = getSanitizedKey('GOOGLE_DRIVE_FOLDER_ID');
+  if (folderId) env.GOOGLE_DRIVE_FOLDER_ID = folderId;
   // Keep test/production mode consistent inside the child.
   if (process.env.NODE_ENV) env.NODE_ENV = process.env.NODE_ENV;
 
@@ -196,13 +197,22 @@ export function parseToolResult(name, result) {
  * Calls a Docs MCP tool and returns its parsed JSON result.
  * @param {string} name
  * @param {object} args
- * @param {{ timeoutMs?: number }} [opts]
+ * @param {object} opts
+ * @param {{ accessToken: string }} opts.auth - the signed-in user's credentials (required)
+ * @param {number} [opts.timeoutMs]
  */
-export async function callDocsTool(name, args, { timeoutMs = READ_TOOL_TIMEOUT_MS } = {}) {
+export async function callDocsTool(name, args, { auth, timeoutMs = READ_TOOL_TIMEOUT_MS } = {}) {
+  if (!auth?.accessToken) {
+    throw new AppError('CricPitch needs your permission to work with your Google Docs.', 403, { code: 'GOOGLE_DOCS_AUTH_REQUIRED' });
+  }
   const client = await getMcpClient();
   let result;
   try {
-    result = await client.callTool({ name, arguments: args || {} }, undefined, { timeout: timeoutMs });
+    result = await client.callTool(
+      { name, arguments: args || {}, _meta: { [DOCS_AUTH_META_KEY]: { accessToken: auth.accessToken } } },
+      undefined,
+      { timeout: timeoutMs }
+    );
   } catch (err) {
     if (err instanceof DocsToolError) throw err;
     const msg = String(err?.message || err);
